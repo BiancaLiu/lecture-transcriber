@@ -197,7 +197,7 @@ function renderHist(){const box=$('#histList');box.textContent='';
     const info=document.createElement('div');info.className='info';
     const b=document.createElement('b');b.textContent=s.course.trim()||'未命名的課';
     const sp=document.createElement('span');sp.textContent=dstr(s.created)+' · '+fmt(s.elapsed||0)+' · '+(s.segs||[]).length+' 段';
-    info.append(b,sp);r.append(info);
+    info.append(b,sp);r.append(info);box.append(r);
     const mk=(t,fn,cls)=>{const x=document.createElement('button');x.type='button';x.textContent=t;if(cls)x.className=cls;x.addEventListener('click',fn);r.append(x);return x};
     if(s.id!==curId)mk('打開',()=>{if(want){say('請先按「暫停」再打開別堂課。',true);return}save();fileHandle=null;$('#fileSync').classList.remove('on');$('#fileSync').textContent='📁 自動存到電腦檔案';openSession(s);lastFinalAt=-99;$('#clock').textContent=fmt(elapsed);render();setBtn();renderHist();window.scrollTo({top:0,behavior:'smooth'})});
     mk('下載',()=>download(fname(s),exportText(s)));
