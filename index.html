@@ -181,10 +181,12 @@ button:disabled{opacity:.45;cursor:default}
   <label id="vCustomWrap" hidden>自訂分鐘數
     <input id="vCustom" type="number" min="1" max="600" value="50" inputmode="numeric">
   </label>
+  <label class="chk"><input type="checkbox" id="vAuto" checked> 錄製時自動開始上課逐字稿</label>
   <label id="vQualWrap">畫質
     <select id="vQual">
-      <option value="720">標準 720p（檔案較小）</option>
+      <option value="max" selected>最高畫質（螢幕原始解析度）</option>
       <option value="1080">高畫質 1080p</option>
+      <option value="720">標準 720p（檔案較小）</option>
     </select>
   </label>
 </div>
@@ -373,6 +375,7 @@ setInterval(()=>{if(want&&segs.length)save()},15000); // 錄音中每 15 秒再�
 window.addEventListener('pagehide',()=>{flushPartial();save()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
 loadAll();$('#clock').textContent=fmt(elapsed);render();setBtn();renderHist();
+window.lectureTranscript={isOn:()=>want,start:()=>{if(!want)$('#go').click()},stop:()=>{if(want)$('#go').click()}};
 if(!SR)say('這個瀏覽器不支援語音辨識。電腦請用 Chrome 或 Edge；Android 用 Chrome；iPhone 用 Safari。',true);
 }
 </script>
@@ -383,7 +386,7 @@ if(!SR)say('這個瀏覽器不支援語音辨識。電腦請用 Chrome 或 Edge�
 const $=s=>document.querySelector(s);
 const md=navigator.mediaDevices;
 const canScreen=!!(md&&md.getDisplayMedia),canRec=typeof MediaRecorder!=='undefined';
-let mr=null,streams=[],ctx=null,chunks=[],writer=null,opfs=null,q=Promise.resolve(),bytes=0,t0=0,limit=0,tick=null,lock=null,busy=false,why='',ext='webm',baseTitle=document.title;
+let txStarted=false,mr=null,streams=[],ctx=null,chunks=[],writer=null,opfs=null,q=Promise.resolve(),bytes=0,t0=0,limit=0,tick=null,lock=null,busy=false,why='',ext='webm',baseTitle=document.title;
 const two=n=>String(n).padStart(2,'0');
 const hms=s=>{s=Math.max(0,Math.floor(s));return two(Math.floor(s/3600))+':'+two(Math.floor(s%3600/60))+':'+two(s%60)};
 const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+two(d.getMinutes())};
@@ -402,6 +405,8 @@ if(!canScreen){ // 手機等不能錄螢幕的瀏覽器：只留麥克風錄音
   $('#vMode').querySelector('[value=screen]').remove();$('#vMode').value='audio';
   [...$('#vSrc').options].forEach(o=>{if(o.value!=='mic')o.remove()});$('#vSrc').value='mic'}
 ['#vMode','#vSrc','#vDur'].forEach(id=>$(id).addEventListener('change',hint));hint();
+try{const v=localStorage.getItem('lecture-rec-autotx');if(v!==null)$('#vAuto').checked=v==='1'}catch(e){}
+$('#vAuto').addEventListener('change',()=>{try{localStorage.setItem('lecture-rec-autotx',$('#vAuto').checked?'1':'0')}catch(e){}});
 if(!canScreen&&canRec)msg('這台裝置的瀏覽器不能錄螢幕（手機都不行），可以用麥克風錄聲音。');
 
 function keepAwake(){try{if(!lock&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{lock=l;l.addEventListener('release',()=>{lock=null})}).catch(()=>{})}catch(e){}}
@@ -419,7 +424,7 @@ async function openSink(){
 function stopStreams(){streams.forEach(s=>s.getTracks().forEach(t=>{try{t.stop()}catch(e){}}));streams=[];if(ctx){try{ctx.close()}catch(e){}ctx=null}
   const v=$('#vPreview');v.srcObject=null;v.classList.remove('show')}
 function setUI(on){$('#vStart').classList.toggle('on',on);$('#vStart').textContent=on?'■ 停止並存檔':'● 開始錄製';$('#recPill').hidden=!on;
-  ['#vMode','#vSrc','#vDur','#vCustom','#vQual'].forEach(id=>$(id).disabled=on);document.title=on?'● 錄製中 · '+baseTitle:baseTitle}
+  ['#vMode','#vSrc','#vDur','#vCustom','#vQual','#vAuto'].forEach(id=>$(id).disabled=on);document.title=on?'● 錄製中 · '+baseTitle:baseTitle}
 
 async function start(){
   const mode=$('#vMode').value,src=$('#vSrc').value,mins=minutes();
@@ -427,7 +432,7 @@ async function start(){
   busy=true;$('#vStart').disabled=true;let disp=null,mic=null;
   try{
     if(wantDisplay)disp=await md.getDisplayMedia({
-      video:mode==='screen'?{height:{ideal:+$('#vQual').value},frameRate:{ideal:30}}:true,
+      video:mode==='screen'?($('#vQual').value==='max'?{frameRate:{ideal:30}}:{height:{ideal:+$('#vQual').value},frameRate:{ideal:30}}):true,
       audio:src!=='mic'?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:false,
       systemAudio:'include',selfBrowserSurface:'exclude'});
     if(src!=='sys')mic=await md.getUserMedia({audio:true});
@@ -445,7 +450,7 @@ async function start(){
   const type=vTracks.length?pick(['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])
                            :pick(['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm']);
   ext=type.includes('mp4')?(vTracks.length?'mp4':'m4a'):'webm';
-  try{mr=new MediaRecorder(new MediaStream([...vTracks,...aTracks]),Object.assign({audioBitsPerSecond:128000},type?{mimeType:type}:{},vTracks.length?{videoBitsPerSecond:$('#vQual').value==='1080'?5e6:2.5e6}:{}))}
+  try{mr=new MediaRecorder(new MediaStream([...vTracks,...aTracks]),Object.assign({audioBitsPerSecond:128000},type?{mimeType:type}:{},vTracks.length?{videoBitsPerSecond:{max:8e6,'1080':5e6,'720':2.5e6}[$('#vQual').value]||8e6}:{}))}
   catch(e){stopStreams();busy=false;$('#vStart').disabled=false;msg('這個瀏覽器無法錄製：'+e.message,true);return}
   await openSink();
   mr.ondataavailable=e=>{if(!e.data||!e.data.size)return;bytes+=e.data.size;const d=e.data;
@@ -453,8 +458,10 @@ async function start(){
   mr.onstop=finish;
   streams.forEach(s=>s.getTracks().forEach(t=>t.addEventListener('ended',()=>stop('ended'))));
   if(vTracks.length){const v=$('#vPreview');v.srcObject=new MediaStream(vTracks);v.classList.add('show');v.play().catch(()=>{})}
-  why='';mr.start(1000);t0=Date.now();limit=mins*60;keepAwake();setUI(true);busy=false;$('#vStart').disabled=false;
-  msg('錄製中…'+(limit?'錄滿 '+(mins>=60&&mins%60===0?mins/60+' 小時':mins+' 分鐘')+'會自動停止並存檔。':'按「停止並存檔」結束。')+'也可以按瀏覽器上方的「停止共用」結束。');
+  why='';mr.start(1000);
+  const tx=window.lectureTranscript;txStarted=false;
+  if($('#vAuto').checked&&tx&&!tx.isOn()){tx.start();txStarted=true}t0=Date.now();limit=mins*60;keepAwake();setUI(true);busy=false;$('#vStart').disabled=false;
+  msg('錄製中…'+(limit?'錄滿 '+(mins>=60&&mins%60===0?mins/60+' 小時':mins+' 分鐘')+'會自動停止並存檔。':'按「停止並存檔」結束。')+'也可以按瀏覽器上方的「停止共用」結束。'+(txStarted?'上課逐字稿也已經同時開始（逐字稿聽的是預設錄音裝置，要收電腦聲音請先設好「立體聲混音」或 VB-CABLE）。':''));
   tick=setInterval(()=>{const el=(Date.now()-t0)/1000;
     $('#vClock').textContent=hms(el);$('#vInfo').textContent=(limit?'剩 '+hms(limit-el)+' · ':'')+mb(bytes);
     if(limit&&el>=limit)stop('time')},500)}
@@ -463,6 +470,7 @@ function stop(reason){if(!mr||mr.state==='inactive')return;why=reason||'user';tr
 
 async function finish(){
   clearInterval(tick);tick=null;try{lock&&lock.release()}catch(e){}lock=null;
+  if(txStarted&&window.lectureTranscript){window.lectureTranscript.stop();txStarted=false}
   const type=(mr&&mr.mimeType)||'';mr=null;stopStreams();setUI(false);msg('正在存檔…');
   await q;let blob=null;
   try{if(writer){await writer.close();const f=await opfs.getFile();blob=chunks.length?new Blob([f,...chunks],{type}):f}}catch(e){}
