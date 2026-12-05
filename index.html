@@ -33,8 +33,7 @@ button:disabled{opacity:.45;cursor:default}
 .tip{font-size:14px;color:var(--mute);margin:6px 0 10px}
 .wrap{max-width:1280px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 .paper{position:relative;background:var(--paper);border-radius:14px;box-shadow:0 10px 30px -18px rgba(20,30,60,.35);overflow:hidden;display:flex;flex-direction:column}
-.sheet{overflow-y:auto;height:60vh;padding:32px 20px 32px 0;line-height:32px;font-size:17px;background-image:repeating-linear-gradient(to bottom,transparent 0 31px,var(--rule) 31px 32px);background-attachment:local;background-position:0 31px}
-.sheet::before{content:"";position:absolute;top:0;bottom:0;left:76px;width:2px;background:var(--red);opacity:.45;pointer-events:none}
+.sheet{overflow-y:auto;height:60vh;padding:32px 20px 32px 0;line-height:32px;font-size:17px;--m:76px;background-image:repeating-linear-gradient(to bottom,transparent 0 31px,var(--rule) 31px 32px),linear-gradient(to right,transparent calc(var(--m) - 1px),color-mix(in srgb,var(--red) 45%,transparent) calc(var(--m) - 1px) calc(var(--m) + 1px),transparent calc(var(--m) + 1px));background-attachment:local,scroll;background-position:0 31px,0 0}
 .seg{display:grid;grid-template-columns:76px minmax(0,1fr) 40px}
 .seg time{font-size:13px;color:var(--mute);text-align:right;padding-right:14px;font-variant-numeric:tabular-nums}
 .seg p{margin:0;padding-left:14px;overflow-wrap:anywhere;border-radius:4px}
@@ -70,7 +69,7 @@ button:disabled{opacity:.45;cursor:default}
   #go{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;justify-content:center;min-height:56px;box-shadow:0 8px 24px -8px rgba(0,0,0,.45)}
   .wrap{padding:0 8px 96px}.setup{padding:0 8px}
   .sheet{height:58vh;font-size:16px;padding-right:6px}
-  .sheet::before{left:52px}.seg{grid-template-columns:52px minmax(0,1fr) 36px}.seg time{font-size:12px;padding-right:8px}.empty{padding-left:64px}
+  .sheet{--m:52px}.seg{grid-template-columns:52px minmax(0,1fr) 36px}.seg time{font-size:12px;padding-right:8px}.empty{padding-left:64px}
   .tools button{flex:1 1 40%}.tools .count{width:100%;text-align:center;margin:0}
   .phone-only{display:block}
 }
