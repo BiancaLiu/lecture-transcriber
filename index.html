@@ -52,6 +52,15 @@ button:disabled{opacity:.45;cursor:default}
 .tools .count{margin-left:auto;align-self:center;font-size:14px;color:var(--mute)}
 #ai{background:var(--blue);color:#fff;border:0;font-weight:700}
 #clear.warn{border-color:var(--red);color:var(--red)}
+.saved{color:var(--mute)}.saved.ok::before{content:"✓ "}
+#fileSync.on{border-color:var(--blue);color:var(--blue)}
+.hist{background:var(--paper);border-radius:14px;padding:16px 18px;margin-top:20px}
+.hist h2{font-size:20px;margin:0 0 4px}
+.hrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.hrow .info{flex:1 1 220px}.hrow .info b{display:block}.hrow .info span{font-size:14px;color:var(--mute)}
+.hrow.cur .info b::after{content:"（目前這堂）";color:var(--red);font-weight:400;font-size:14px;margin-left:6px}
+.hrow button{min-height:40px;padding:0 12px}
+.hrow .del.warn{border-color:var(--red);color:var(--red)}
 /* 手機專用說明，電腦上隱藏 */
 .phone-only{display:none}
 /* 手機版：錄音鍵固定在畫面下方，方便單手操作 */
@@ -130,9 +139,16 @@ button:disabled{opacity:.45;cursor:default}
     <button id="ai" type="button">複製給 Claude 整理</button>
     <button id="copy" type="button">複製全文</button>
     <button id="dl" type="button">下載 .txt</button>
-    <button id="clear" type="button">清除</button>
-    <span class="count" id="count"></span>
+    <button id="fileSync" type="button" hidden>📁 自動存到電腦檔案</button>
+    <button id="newClass" type="button">＋ 新的一堂</button>
+    <span class="count"><span id="count"></span> <span id="saved" class="saved"></span></span>
   </div>
+</section>
+
+<section class="hist" aria-label="過去的紀錄">
+  <h2>過去的紀錄</h2>
+  <p class="tip">每一堂課都會自動儲存在這台裝置的瀏覽器裡，不用手動存。換手機或電腦就看不到，重要的紀錄建議另外下載備份。</p>
+  <div id="histList"></div>
 </section>
 </main>
 
@@ -144,8 +160,55 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let segs=[],elapsed=0,startAt=null,want=false,listening=false,partial='',phraseStart=null,rec=null,clearArm=0,lastErr='';
 const sheet=$('#sheet');
 function say(t,warn){const s=$('#status');s.textContent=t;s.classList.toggle('warn',!!warn)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({segs,elapsed,course:$('#course').value,lang:$('#lang').value}))}catch(e){}}
-try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o){segs=o.segs||[];elapsed=o.elapsed||0;$('#course').value=o.course||'';if(o.lang)$('#lang').value=o.lang}}catch(e){}
+// ── 自動儲存：每一堂課是一筆紀錄，存在這台裝置的瀏覽器（localStorage）──
+const HKEY='lecture-history-v1',CKEY='lecture-current-v1';
+let hist=[],curId=null,created=Date.now(),fileHandle=null,fileTimer=null;
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function loadAll(){
+  try{hist=JSON.parse(localStorage.getItem(HKEY)||'[]')||[]}catch(e){hist=[]}
+  try{const o=JSON.parse(localStorage.getItem(KEY)||'null'); // 舊版只存一堂：搬進紀錄清單
+    if(o&&o.segs&&o.segs.length&&!hist.length){hist.push({id:newId(),created:Date.now(),updated:Date.now(),course:o.course||'',lang:o.lang||'zh-TW',segs:o.segs,elapsed:o.elapsed||0})}
+    localStorage.removeItem(KEY)}catch(e){}
+  let id=null;try{id=localStorage.getItem(CKEY)}catch(e){}
+  const s=hist.find(h=>h.id===id);
+  if(s)openSession(s,true);else{curId=newId();created=Date.now()}}
+function openSession(s,quiet){curId=s.id;created=s.created;segs=s.segs||[];elapsed=s.elapsed||0;$('#course').value=s.course||'';if(s.lang)$('#lang').value=s.lang;
+  try{localStorage.setItem(CKEY,curId)}catch(e){}if(!quiet)say('已打開「'+(s.course||'未命名')+'」，可以接著錄或修改。')}
+const two=n=>String(n).padStart(2,'0');
+const dstr=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+':'+two(d.getMinutes())};
+function save(){
+  const has=segs.length||$('#course').value.trim();
+  const i=hist.findIndex(h=>h.id===curId);
+  const rec_={id:curId,created,updated:Date.now(),course:$('#course').value,lang:$('#lang').value,segs,elapsed:Math.floor(now())};
+  if(has){if(i>=0)hist[i]=rec_;else hist.unshift(rec_)}
+  try{localStorage.setItem(HKEY,JSON.stringify(hist));localStorage.setItem(CKEY,curId);
+    if(has){const d=new Date(),el=$('#saved');el.textContent='已自動儲存 '+two(d.getHours())+':'+two(d.getMinutes())+':'+two(d.getSeconds());el.classList.add('ok')}}
+  catch(e){say('瀏覽器的儲存空間滿了，這堂課沒有存到！請先下載重要紀錄，再刪除舊的紀錄。',true)}
+  if(fileHandle){clearTimeout(fileTimer);fileTimer=setTimeout(writeFile,1500)}
+  renderHist()}
+async function writeFile(){if(!fileHandle)return;try{const w=await fileHandle.createWritable();await w.write('﻿'+exportText());await w.close()}catch(e){fileHandle=null;$('#fileSync').classList.remove('on');$('#fileSync').textContent='📁 自動存到電腦檔案';say('寫入電腦檔案失敗，已停止同步。可以再按一次「自動存到電腦檔案」。',true)}}
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+text],{type:'text/plain;charset=utf-8'}));
+  a.download=name.replace(/[\\/:*?"<>|#&']/g,' ')+'.txt';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+const fname=s=>(s.course.trim()||'上課逐字稿')+' '+dstr(s.created).slice(0,10);
+function renderHist(){const box=$('#histList');box.textContent='';
+  if(!hist.length){const p=document.createElement('p');p.className='tip';p.textContent='還沒有紀錄。開始錄之後就會自動出現在這裡。';box.append(p);return}
+  hist.slice().sort((a,b)=>b.created-a.created).forEach(s=>{
+    const r=document.createElement('div');r.className='hrow'+(s.id===curId?' cur':'');
+    const info=document.createElement('div');info.className='info';
+    const b=document.createElement('b');b.textContent=s.course.trim()||'未命名的課';
+    const sp=document.createElement('span');sp.textContent=dstr(s.created)+' · '+fmt(s.elapsed||0)+' · '+(s.segs||[]).length+' 段';
+    info.append(b,sp);r.append(info);
+    const mk=(t,fn,cls)=>{const x=document.createElement('button');x.type='button';x.textContent=t;if(cls)x.className=cls;x.addEventListener('click',fn);r.append(x);return x};
+    if(s.id!==curId)mk('打開',()=>{if(want){say('請先按「暫停」再打開別堂課。',true);return}save();fileHandle=null;$('#fileSync').classList.remove('on');$('#fileSync').textContent='📁 自動存到電腦檔案';openSession(s);lastFinalAt=-99;$('#clock').textContent=fmt(elapsed);render();setBtn();renderHist();window.scrollTo({top:0,behavior:'smooth'})});
+    mk('下載',()=>download(fname(s),exportText(s)));
+    let arm=0;const del=mk('刪除',()=>{
+      if(Date.now()-arm>4000){arm=Date.now();del.textContent='確定刪除？';del.classList.add('warn');setTimeout(()=>{del.textContent='刪除';del.classList.remove('warn')},4000);return}
+      if(s.id===curId&&want){say('請先按「暫停」再刪除目前這堂。',true);return}
+      hist=hist.filter(h=>h.id!==s.id);if(s.id===curId)startNew(true);save();renderHist();say('已刪除一筆紀錄。')},'del')})}
+function startNew(quiet){curId=newId();created=Date.now();segs=[];elapsed=0;startAt=null;partial='';phraseStart=null;lastFinalAt=-99;
+  fileHandle=null;$('#fileSync').classList.remove('on');$('#fileSync').textContent='📁 自動存到電腦檔案';
+  $('#course').value='';$('#clock').textContent='00:00';$('#saved').textContent='';try{localStorage.setItem(CKEY,curId)}catch(e){}
+  render();setBtn();renderHist();if(!quiet)say('開始新的一堂。上一堂已經自動存在下方「過去的紀錄」。')}
 const now=()=>elapsed+(startAt?(Date.now()-startAt)/1000:0);
 const fmt=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0');return h?h+':'+p(m)+':'+p(x):p(m)+':'+p(x)};
 function row(s,i){
@@ -164,10 +227,9 @@ function render(){
   $('#count').textContent=segs.length?segs.length+' 段 · '+segs.reduce((n,s)=>n+s.text.length,0)+' 字':'';
 }
 function setBtn(){$('#go').classList.toggle('on',want);$('#goTxt').textContent=want?'暫停':(segs.length?'繼續錄':'開始錄')}
-function exportText(){
-  const c=$('#course').value.trim(),d=new Date();
-  const date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  return (c?'課程：'+c+'\n':'')+'日期：'+date+'\n\n'+segs.map(s=>'['+fmt(s.t)+'] '+(s.star?'★ ':'')+(s.note?'（筆記）':'')+s.text).join('\n')+'\n'}
+function exportText(s){
+  const c=(s?s.course:$('#course').value).trim(),list=s?s.segs:segs;
+  return (c?'課程：'+c+'\n':'')+'日期：'+dstr(s?s.created:created)+'\n\n'+list.map(s=>'['+fmt(s.t)+'] '+(s.star?'★ ':'')+(s.note?'（筆記）':'')+s.text).join('\n')+'\n'}
 function copy(text,msg){
   const ok=()=>say(msg),fb=()=>{const ta=document.createElement('textarea');ta.value=text;document.body.append(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){say('複製失敗，請改用「下載 .txt」。',true)}ta.remove()};
   if(navigator.clipboard)navigator.clipboard.writeText(text).then(ok,fb);else fb()}
@@ -226,14 +288,21 @@ $('#noteForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#note
 $('#copy').addEventListener('click',()=>{if(segs.length)copy(exportText(),'已複製全文。')});
 $('#ai').addEventListener('click',()=>{if(!segs.length)return;
   copy('以下是一堂線上課程的語音辨識逐字稿（可能有錯字、斷句不準，請依上下文理解）。標 ★ 的是我標記的重點。請用繁體中文整理成上課筆記：一句話總結、重點摘要（3–6 點）、依時間順序的章節大綱（附時間）、關鍵名詞解釋、★ 標記重點整理、3 題複習題（附答案）。\n\n'+exportText(),'已複製！到 Claude 對話框按 Ctrl+V 貼上送出，就會幫你整理成筆記。')});
-$('#dl').addEventListener('click',()=>{if(!segs.length)return;
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+exportText()],{type:'text/plain;charset=utf-8'}));
-  a.download=($('#course').value.trim()||'上課逐字稿').replace(/[\\/:*?"<>|#&']/g,' ')+'.txt';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)});
-$('#clear').addEventListener('click',()=>{const b=$('#clear');
-  if(Date.now()-clearArm>4000){clearArm=Date.now();b.textContent='確定清除全部？';b.classList.add('warn');setTimeout(()=>{b.textContent='清除';b.classList.remove('warn')},4000);return}
-  want=false;try{rec&&rec.stop()}catch(e){}
-  segs=[];elapsed=0;startAt=null;partial='';phraseStart=null;$('#clock').textContent='00:00';b.textContent='清除';b.classList.remove('warn');clearArm=0;save();render();setBtn();say('已清除，可以開始新的一堂課。')});
-render();setBtn();
+$('#dl').addEventListener('click',()=>{if(segs.length)download(fname({course:$('#course').value,created}),exportText())});
+$('#newClass').addEventListener('click',()=>{
+  if(want){want=false;try{rec&&rec.stop()}catch(e){}}
+  flushPartial();closeLast();pauseClock();save();startNew()});
+// 電腦版 Chrome／Edge：選一個檔案後，每次有新內容就自動寫進去
+if(window.showSaveFilePicker){$('#fileSync').hidden=false;
+  $('#fileSync').addEventListener('click',async()=>{
+    if(fileHandle){fileHandle=null;$('#fileSync').classList.remove('on');$('#fileSync').textContent='📁 自動存到電腦檔案';say('已停止同步到電腦檔案（瀏覽器裡的自動儲存仍然有效）。');return}
+    try{fileHandle=await window.showSaveFilePicker({suggestedName:fname({course:$('#course').value,created}).replace(/[\\/:*?"<>|#&']/g,' ')+'.txt',types:[{description:'文字檔',accept:{'text/plain':['.txt']}}]});
+      await writeFile();if(fileHandle){$('#fileSync').classList.add('on');$('#fileSync').textContent='📁 同步中：'+fileHandle.name;say('之後每有新內容，就會自動寫進電腦裡的「'+fileHandle.name+'」。重新整理頁面後需要再按一次。')}}
+    catch(e){fileHandle=null}})}
+setInterval(()=>{if(want&&segs.length)save()},15000); // 錄音中每 15 秒再存一次（含計時）
+window.addEventListener('pagehide',()=>{flushPartial();save()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
+loadAll();$('#clock').textContent=fmt(elapsed);render();setBtn();renderHist();
 if(!SR)say('這個瀏覽器不支援語音辨識。電腦請用 Chrome 或 Edge；Android 用 Chrome；iPhone 用 Safari。',true);
 }
 </script>
