@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>上課逐字稿</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f5,#12161d);--paper:light-dark(#fffefb,#1a1f28);--ink:light-dark(#1b2540,#e3e8f2);--mute:light-dark(#66708a,#93a0b8);--rule:light-dark(#d6e2f3,#273244);--red:light-dark(#d33b3b,#ff6b6b);--blue:light-dark(#2f5fb3,#7ea6ec);--star:light-dark(#fff1b8,#4a3f12);--line:light-dark(#d9dee7,#2c3441)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button,select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--paper);padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.top{padding:20px max(4vw,16px) 14px;display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;max-width:1280px;margin:0 auto}
+.top h1{font-size:28px;line-height:1.1;margin:0;flex:none}
+.course{flex:1 1 220px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);min-height:44px}
+.rec{display:flex;align-items:center;gap:12px;flex:none;flex-wrap:wrap}
+#go{background:var(--red);color:#fff;border:0;font-weight:700;padding:0 22px;display:flex;gap:10px;align-items:center;min-height:52px;font-size:17px}
+#go .dot{width:12px;height:12px;border-radius:50%;background:#fff}
+#go.on .dot{border-radius:2px;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+#clock{font-weight:700;font-size:26px;font-variant-numeric:tabular-nums}
+.status{width:100%;font-size:15px;margin:0;padding:10px 14px;border-radius:10px;background:var(--paper);border:1px solid var(--line)}
+.status.warn{border-color:var(--red);color:var(--red)}
+.setup{max-width:1280px;margin:0 auto 16px;padding:0 max(4vw,16px)}
+.setup details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px 18px}
+.setup summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.setup .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px 28px;padding-bottom:8px}
+.setup h3{font-size:16px;margin:10px 0 4px;color:var(--blue)}
+.setup ol{margin:0;padding-left:22px;font-size:15px}.setup li{margin:4px 0}
+.tip{font-size:14px;color:var(--mute);margin:6px 0 10px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 max(4vw,16px) 40px}
+.paper{position:relative;background:var(--paper);border-radius:14px;box-shadow:0 10px 30px -18px rgba(20,30,60,.35);overflow:hidden;display:flex;flex-direction:column}
+.sheet{overflow-y:auto;height:60vh;padding:32px 20px 32px 0;line-height:32px;font-size:17px;background-image:repeating-linear-gradient(to bottom,transparent 0 31px,var(--rule) 31px 32px);background-attachment:local;background-position:0 31px}
+.sheet::before{content:"";position:absolute;top:0;bottom:0;left:76px;width:2px;background:var(--red);opacity:.45;pointer-events:none}
+.seg{display:grid;grid-template-columns:76px minmax(0,1fr) 40px}
+.seg time{font-size:13px;color:var(--mute);text-align:right;padding-right:14px;font-variant-numeric:tabular-nums}
+.seg p{margin:0;padding-left:14px;overflow-wrap:anywhere;border-radius:4px}
+.seg p[contenteditable]:hover{outline:1px dashed var(--line)}
+.seg p[contenteditable]:focus{outline:2px solid var(--blue);background:var(--bg)}
+.seg.star p{background:var(--star)}
+.seg.note p{color:var(--blue);font-weight:700}
+.seg .st{min-height:32px;height:32px;width:36px;padding:0;border:0;background:none;color:var(--mute);font-size:18px;line-height:32px}
+.seg.star .st{color:#e0a400}
+.live p{color:var(--mute)}
+.empty{padding-left:90px;color:var(--mute);margin:0}
+.addnote{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.addnote input{flex:1;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.tools .count{margin-left:auto;align-self:center;font-size:14px;color:var(--mute)}
+#ai{background:var(--blue);color:#fff;border:0;font-weight:700}
+#clear.warn{border-color:var(--red);color:var(--red)}
+/* 手機版：錄音鍵固定在畫面下方，方便單手操作 */
+@media(max-width:640px){
+  .top{padding:14px 12px 10px}.top h1{font-size:22px}
+  .rec{width:100%;justify-content:space-between}
+  #go{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;justify-content:center;min-height:56px;box-shadow:0 8px 24px -8px rgba(0,0,0,.45)}
+  .wrap{padding:0 8px 96px}.setup{padding:0 8px}
+  .sheet{height:58vh;font-size:16px;padding-right:6px}
+  .sheet::before{left:52px}.seg{grid-template-columns:52px minmax(0,1fr) 36px}.seg time{font-size:12px;padding-right:8px}.empty{padding-left:64px}
+  .tools button{flex:1 1 40%}.tools .count{width:100%;text-align:center;margin:0}
+  .phone-only{display:block}
+}
+.phone-only{display:none}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>上課逐字稿</h1>
+  <input id="course" class="course" placeholder="課程名稱（例如：行銷學 第 5 堂）" aria-label="課程名稱">
+  <div class="rec">
+    <select id="lang" aria-label="上課語言">
+      <option value="zh-TW">中文（台灣）</option>
+      <option value="cmn-Hans-CN">中文（簡體）</option>
+      <option value="en-US">English</option>
+      <option value="ja-JP">日本語</option>
+    </select>
+    <span id="clock">00:00</span>
+    <button id="go" type="button"><span class="dot"></span><span id="goTxt">開始錄</span></button>
+  </div>
+  <p class="status" id="status">設定好下方「收音設定」後，按「開始錄」並允許麥克風。</p>
+</header>
+
+<section class="setup">
+<details id="setupBox" open>
+<summary>🎧 收音設定（電腦／手機）</summary>
+<div class="phone-only">
+<h3>📱 用手機時</h3>
+<ol>
+<li>手機只能用<strong>麥克風</strong>收音：適合實體課，或課程在電腦／喇叭上播放時，把手機放在旁邊收音。手機沒辦法收「手機自己正在播的聲音」。</li>
+<li>Android 請用 Chrome；iPhone 請用 Safari。錄音時這一頁要保持在最前面，螢幕會自動保持亮著。</li>
+<li>如果收音停了，按下方的「繼續錄」就可以接著錄。</li>
+</ol>
+</div>
+<h3 style="margin-top:14px">💻 用電腦（Windows）收電腦聲音</h3>
+<p class="tip">原理：把「電腦播出的聲音」變成一個麥克風，這個工具就聽得到課程，戴耳機也可以。</p>
+<div class="cols">
+<div>
+<h3>方法一：立體聲混音</h3>
+<ol>
+<li>在工作列的喇叭圖示上按右鍵 →「聲音設定」→ 拉到最下面點「更多音效設定」。</li>
+<li>點「錄製」分頁 → 在空白處按右鍵 → 勾選「顯示已停用的裝置」。</li>
+<li>在「立體聲混音」上按右鍵選「啟用」，再按右鍵選「設定為預設裝置」。</li>
+</ol>
+</div>
+<div>
+<h3>方法二：VB-CABLE（沒有立體聲混音時）</h3>
+<ol>
+<li>從 vb-audio.com/Cable 下載免費的 VB-CABLE，用系統管理員身分執行安裝程式，裝好後重新開機。</li>
+<li>到「聲音設定」，把輸出裝置選成「CABLE Input」。</li>
+<li>到「更多音效設定」→「錄製」，把「CABLE Output」設為預設裝置 → 點「內容」→「接聽」→ 勾選「聆聽此裝置」，播放裝置選你的耳機或喇叭。</li>
+</ol>
+</div>
+</div>
+<p class="tip">也可以不改 Windows 預設：在 Chrome 的「設定 → 隱私權和安全性 → 網站設定 → 麥克風」，直接選「立體聲混音」或「CABLE Output」。⚠ 上完課記得把設定改回原本的麥克風。語音辨識是由瀏覽器（Google／Microsoft）的線上服務處理，所以需要連網。</p>
+</details>
+</section>
+
+<main class="wrap">
+<section class="paper" aria-label="逐字稿">
+  <div class="sheet" id="sheet"></div>
+  <form class="addnote" id="noteForm">
+    <input id="noteIn" placeholder="手動補一句筆記（會標上目前時間）" aria-label="手動筆記">
+    <button type="submit">加入</button>
+  </form>
+  <div class="tools">
+    <button id="ai" type="button">複製給 Claude 整理</button>
+    <button id="copy" type="button">複製全文</button>
+    <button id="dl" type="button">下載 .txt</button>
+    <button id="clear" type="button">清除</button>
+    <span class="count" id="count"></span>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='lecture-transcript-local-v1';
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let segs=[],elapsed=0,startAt=null,want=false,listening=false,partial='',phraseStart=null,rec=null,clearArm=0,lastErr='';
+const sheet=$('#sheet');
+function say(t,warn){const s=$('#status');s.textContent=t;s.classList.toggle('warn',!!warn)}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({segs,elapsed,course:$('#course').value,lang:$('#lang').value}))}catch(e){}}
+try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o){segs=o.segs||[];elapsed=o.elapsed||0;$('#course').value=o.course||'';if(o.lang)$('#lang').value=o.lang}}catch(e){}
+const now=()=>elapsed+(startAt?(Date.now()-startAt)/1000:0);
+const fmt=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0');return h?h+':'+p(m)+':'+p(x):p(m)+':'+p(x)};
+function row(s,i){
+  const d=document.createElement('div');d.className='seg'+(s.star?' star':'')+(s.note?' note':'');
+  const t=document.createElement('time');t.textContent=fmt(s.t);
+  const p=document.createElement('p');p.textContent=s.text;if(i>=0&&!s.note){p.contentEditable='plaintext-only';p.spellcheck=false;p.dataset.i=i;p.title='可以直接點進來修改文字'}
+  const b=document.createElement('button');b.type='button';b.className='st';b.textContent=s.star?'★':'☆';b.dataset.i=i;
+  b.setAttribute('aria-label',s.star?'取消重點':'標為重點');d.append(t,p,b);return d}
+function render(){
+  const ae=document.activeElement;if(ae&&ae.isContentEditable&&sheet.contains(ae))return; // 正在修改文字時先不重畫
+  const atEnd=sheet.scrollHeight-sheet.scrollTop-sheet.clientHeight<80;sheet.textContent='';
+  if(!segs.length&&!partial){const e=document.createElement('p');e.className='empty';e.textContent='還沒有內容。上課時按「開始錄」，老師說的話會一句句出現在這裡。';sheet.append(e)}
+  segs.forEach((s,i)=>sheet.append(row(s,i)));
+  if(partial){const d=row({t:phraseStart??now(),text:partial},-1);d.classList.add('live');d.querySelector('.st').remove();sheet.append(d)}
+  if(atEnd)sheet.scrollTop=sheet.scrollHeight;
+  $('#count').textContent=segs.length?segs.length+' 段 · '+segs.reduce((n,s)=>n+s.text.length,0)+' 字':'';
+}
+function setBtn(){$('#go').classList.toggle('on',want);$('#goTxt').textContent=want?'暫停':(segs.length?'繼續錄':'開始錄')}
+function exportText(){
+  const c=$('#course').value.trim(),d=new Date();
+  const date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return (c?'課程：'+c+'\n':'')+'日期：'+date+'\n\n'+segs.map(s=>'['+fmt(s.t)+'] '+(s.star?'★ ':'')+(s.note?'（筆記）':'')+s.text).join('\n')+'\n'}
+function copy(text,msg){
+  const ok=()=>say(msg),fb=()=>{const ta=document.createElement('textarea');ta.value=text;document.body.append(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){say('複製失敗，請改用「下載 .txt」。',true)}ta.remove()};
+  if(navigator.clipboard)navigator.clipboard.writeText(text).then(ok,fb);else fb()}
+function pauseClock(){if(startAt){elapsed+=(Date.now()-startAt)/1000;startAt=null}$('#clock').textContent=fmt(elapsed)}
+let lastFinalAt=-99,lock=null;
+// 錄音時讓手機螢幕保持亮著（不支援的瀏覽器就略過）
+function keepAwake(){try{if(!lock&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{lock=l;l.addEventListener('release',()=>{lock=null})}).catch(()=>{})}catch(e){}}
+function letSleep(){try{lock&&lock.release()}catch(e){}lock=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&want)keepAwake()});
+const isCJK=()=>/^(zh|cmn|ja)/.test($('#lang').value);
+const PUNC=/[，。！？、；：,.!?;:…]$/;
+function clean(x){x=x.replace(/\s+/g,' ').trim();
+  if(isCJK())x=x.replace(/([⺀-鿿＀-￯])\s+(?=[⺀-鿿＀-￯])/g,'$1').replace(/\s*([，。！？、；：])\s*/g,'$1');
+  return x}
+function closeLast(){const l=segs[segs.length-1];if(l&&!l.note&&!PUNC.test(l.text))l.text+=isCJK()?'。':'.'}
+function addFinal(raw,t){const x=clean(raw);if(!x)return;
+  const l=segs[segs.length-1],gap=now()-lastFinalAt;
+  // 停頓不到 2.5 秒、段落還不長 → 接在同一段，用逗號連起來；停頓久了 → 句號結尾，換新段
+  if(l&&!l.note&&!l.closed&&gap<2.5&&l.text.length<150){l.text+=(PUNC.test(l.text)?'':(isCJK()?'，':','))+(isCJK()?'':' ')+x}
+  else{closeLast();segs.push({t,text:x})}
+  lastFinalAt=now();save()}
+function flushPartial(){if(partial.trim())addFinal(partial,phraseStart??now());partial='';phraseStart=null}
+
+function makeRec(){
+  const r=new SR();r.lang=$('#lang').value;r.continuous=true;r.interimResults=true;
+  r.onstart=()=>{listening=true;keepAwake();lastErr='';if(!startAt)startAt=Date.now();say('收音中…老師說的話會自動寫進筆記本。如果一直沒有字，請檢查預設錄音裝置。');try{$('#setupBox').open=false}catch(e){}};
+  r.onresult=e=>{let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i],t=res[0].transcript;
+      if(phraseStart==null)phraseStart=now();
+      if(res.isFinal){addFinal(t,phraseStart);phraseStart=null}else interim+=t}
+    partial=interim;render()};
+  r.onerror=e=>{lastErr=e.error;
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;say('麥克風被拒絕了。請點網址列左邊的圖示，把「麥克風」改成允許，再按「開始錄」。',true)}
+    else if(e.error==='audio-capture'){want=false;say('找不到錄音裝置。請確認「立體聲混音」或「CABLE Output」已經啟用並設為預設。',true)}
+    else if(e.error==='network'){say('語音辨識需要連網，網路好像斷了，正在重試…',true)}
+    else if(e.error==='no-speech'){say('一段時間沒聽到聲音，繼續等待中…（如果課程正在播放，請檢查錄音裝置）')}};
+  r.onend=()=>{listening=false;flushPartial();render();
+    if(want){setTimeout(()=>{if(want){try{rec=makeRec();rec.start()}catch(e){}}},lastErr==='network'?1500:250)}
+    else{letSleep();closeLast();lastFinalAt=-99;save();render();pauseClock();setBtn();if(!$('#status').classList.contains('warn'))say('已暫停。按「繼續錄」接著錄；下課後按「複製給 Claude 整理」。')}};
+  return r}
+
+$('#go').addEventListener('click',()=>{
+  if(!SR){say('這個瀏覽器不支援語音辨識。電腦請用 Chrome 或 Edge；Android 用 Chrome；iPhone 用 Safari。',true);return}
+  if(want){want=false;try{rec&&rec.stop()}catch(e){}setBtn();return}
+  want=true;setBtn();say('正在啟動收音…如果跳出「允許使用麥克風」，請按允許。');
+  try{rec=makeRec();rec.start()}catch(e){want=false;setBtn();say('無法開始收音：'+e.message,true)}
+});
+$('#lang').addEventListener('change',()=>{save();if(want){try{rec.stop()}catch(e){}}});
+setInterval(()=>{if(startAt)$('#clock').textContent=fmt(now())},500);
+$('#clock').textContent=fmt(elapsed);
+sheet.addEventListener('click',e=>{const b=e.target.closest('.st');if(!b||b.dataset.i<0)return;const s=segs[+b.dataset.i];s.star=!s.star;save();render()});
+$('#course').addEventListener('input',save);
+sheet.addEventListener('focusout',e=>{const p=e.target;if(!p.isContentEditable)return;const s=segs[+p.dataset.i];if(s){const v=p.textContent.trim();if(v)s.text=v;else segs.splice(+p.dataset.i,1);save()}setTimeout(render,0)});
+sheet.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.isContentEditable){e.preventDefault();e.target.blur()}});
+$('#noteForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#noteIn').value.trim();if(!v)return;segs.push({t:now(),text:v,note:true});$('#noteIn').value='';save();render();sheet.scrollTop=sheet.scrollHeight});
+$('#copy').addEventListener('click',()=>{if(segs.length)copy(exportText(),'已複製全文。')});
+$('#ai').addEventListener('click',()=>{if(!segs.length)return;
+  copy('以下是一堂線上課程的語音辨識逐字稿（可能有錯字、斷句不準，請依上下文理解）。標 ★ 的是我標記的重點。請用繁體中文整理成上課筆記：一句話總結、重點摘要（3–6 點）、依時間順序的章節大綱（附時間）、關鍵名詞解釋、★ 標記重點整理、3 題複習題（附答案）。\n\n'+exportText(),'已複製！到 Claude 對話框按 Ctrl+V 貼上送出，就會幫你整理成筆記。')});
+$('#dl').addEventListener('click',()=>{if(!segs.length)return;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+exportText()],{type:'text/plain;charset=utf-8'}));
+  a.download=($('#course').value.trim()||'上課逐字稿').replace(/[\\/:*?"<>|#&']/g,' ')+'.txt';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)});
+$('#clear').addEventListener('click',()=>{const b=$('#clear');
+  if(Date.now()-clearArm>4000){clearArm=Date.now();b.textContent='確定清除全部？';b.classList.add('warn');setTimeout(()=>{b.textContent='清除';b.classList.remove('warn')},4000);return}
+  want=false;try{rec&&rec.stop()}catch(e){}
+  segs=[];elapsed=0;startAt=null;partial='';phraseStart=null;$('#clock').textContent='00:00';b.textContent='清除';b.classList.remove('warn');clearArm=0;save();render();setBtn();say('已清除，可以開始新的一堂課。')});
+render();setBtn();
+if(!SR)say('這個瀏覽器不支援語音辨識。電腦請用 Chrome 或 Edge；Android 用 Chrome；iPhone 用 Safari。',true);
+}
+</script>
+</body>
+</html>
