@@ -200,6 +200,29 @@ button:disabled{opacity:.45;cursor:default}
 </details>
 </section>
 
+<style>
+.dictbox{max-width:1280px;margin:0 auto 16px;padding:0 max(4vw,16px)}
+.dictbox details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px 18px 14px}
+.dictbox summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+#dictText{width:100%;min-height:180px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:10px 12px;font:15px/1.7 inherit;font-family:inherit;resize:vertical}
+.dbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.dbar .chk{display:flex;align-items:center;gap:8px;min-height:44px}.dbar .chk input{width:20px;height:20px}
+</style>
+<section class="dictbox">
+<details id="dictBox">
+<summary>📖 專有名詞校正（常轉錯的字自動改正）</summary>
+<p class="tip">一行一條，格式是「<b>錯的寫法=正確寫法</b>」，好幾種錯法用逗號隔開，例如「子微,紫薇=紫微」。新轉出來的文字會自動改正；這些正確寫法也會一起交給 Claude 整理時參考。</p>
+<textarea id="dictText" spellcheck="false" placeholder="子微,紫薇=紫微"></textarea>
+<div class="dbar">
+  <label class="chk"><input type="checkbox" id="dictOn" checked> 自動校正新轉出的文字</label>
+  <button type="button" id="dictZiwei">載入紫微斗數詞庫</button>
+  <button type="button" id="dictApply">套用到目前這堂</button>
+  <span class="tip" id="dictInfo" style="margin:0"></span>
+</div>
+<p class="tip">💡 漏字或錯字太多時：用上方「錄影／錄音」把聲音存下來，下課後丟到 Whisper 類的轉錄服務（例如 TurboScribe）重新轉一次，通常準很多，再把文字貼給 Claude 整理。</p>
+</details>
+</section>
+
 <main class="wrap">
 <section class="paper" aria-label="逐字稿">
   <div class="sheet" id="sheet"></div>
@@ -317,7 +340,74 @@ function clean(x){x=x.replace(/\s+/g,' ').trim();
   if(isCJK())x=x.replace(/([⺀-鿿＀-￯])\s+(?=[⺀-鿿＀-￯])/g,'$1').replace(/\s*([，。！？、；：])\s*/g,'$1');
   return x}
 function closeLast(){const l=segs[segs.length-1];if(l&&!l.note&&!PUNC.test(l.text))l.text+=isCJK()?'。':'.'}
-function addFinal(raw,t){const x=clean(raw);if(!x)return;
+// ── 專有名詞校正 ──
+const DKEY='lecture-dict-v1',DONKEY='lecture-dict-on-v1';
+const ZIWEI=`子微,紫薇,紫維=紫微
+鬥數,抖數,斗術,豆數=斗數
+天福=天府
+天雞,天基=天機
+太因,泰陰=太陰
+武區,舞曲,五曲=武曲
+天童=天同
+連真,廉真,蓮貞,聯真=廉貞
+貪婪,貪郎=貪狼
+巨們,句門,具門=巨門
+天象=天相
+天良,天糧=天梁
+七煞,七沙=七殺
+破君,破均=破軍
+左府,左撫=左輔
+右筆,右必,右壁=右弼
+文去,文區=文曲
+文娼=文昌
+天虧,天葵=天魁
+天越=天鉞
+路存,錄存,祿純=祿存
+情羊,擎陽,青羊,鯨羊=擎羊
+駝羅,陀螺,馱羅=陀羅
+地傑,地結,地節=地劫
+地孔=地空
+紅巒,洪鸞,紅欒=紅鸞
+化路,畫路,化錄,化鹿=化祿
+化全,畫權,化泉=化權
+化可,畫科,化顆=化科
+化記,畫忌,化季,化技=化忌
+四話,四畫=四化
+命功,命公=命宮
+身功=身宮
+兄弟功=兄弟宮
+夫妻功=夫妻宮
+子女功=子女宮
+財帛功,財薄宮,財博宮=財帛宮
+疾惡宮,疾惡功,吉厄宮=疾厄宮
+遷移功=遷移宮
+交友功=交友宮
+僕役功=僕役宮
+官路宮,官路功,關祿宮=官祿宮
+田宅功=田宅宮
+福德功=福德宮
+父母功=父母宮
+大線=大限
+小線=小限
+斗軍,鬥君=斗君`;
+let dict=[],dictOn=true;
+function parseDict(t){const out=[];(t||'').split(/\n/).forEach(l=>{const i=l.lastIndexOf('=');if(i<1)return;const right=l.slice(i+1).trim();if(!right)return;
+  l.slice(0,i).split(/[,，、]/).map(x=>x.trim()).filter(Boolean).forEach(w=>{if(w!==right)out.push([w,right])})});
+  return out.sort((a,b)=>b[0].length-a[0].length)}
+function fixWords(x){if(!dictOn||!dict.length||!x)return x;for(const [w,r] of dict)if(x.includes(w))x=x.split(w).join(r);return x}
+function dictTerms(){return [...new Set(dict.map(d=>d[1]))]}
+function setDict(t,store){dict=parseDict(t);$('#dictInfo').textContent=dict.length?'目前 '+dictTerms().length+' 個專有名詞、'+dict.length+' 種錯法':'';
+  if(store)try{localStorage.setItem(DKEY,t)}catch(e){}}
+try{$('#dictText').value=localStorage.getItem(DKEY)||'';const o=localStorage.getItem(DONKEY);if(o!==null)$('#dictOn').checked=o==='1'}catch(e){}
+dictOn=$('#dictOn').checked;setDict($('#dictText').value,false);
+$('#dictText').addEventListener('input',()=>setDict($('#dictText').value,true));
+$('#dictOn').addEventListener('change',()=>{dictOn=$('#dictOn').checked;try{localStorage.setItem(DONKEY,dictOn?'1':'0')}catch(e){}});
+$('#dictZiwei').addEventListener('click',()=>{const cur=$('#dictText').value.trim(),have=new Set(cur.split(/\n/).map(l=>l.trim()));
+  const add=ZIWEI.split('\n').filter(l=>!have.has(l));$('#dictText').value=(cur?cur+'\n':'')+add.join('\n');setDict($('#dictText').value,true);
+  say('已載入紫微斗數詞庫（'+add.length+' 條）。可以自己增減，例如發現新的錯字就加一行「錯字=正確」。')});
+$('#dictApply').addEventListener('click',()=>{const was=dictOn;dictOn=true;let n=0;segs.forEach(s=>{const y=fixWords(s.text);if(y!==s.text){s.text=y;n++}});dictOn=was;save();render();
+  say(n?'已校正目前這堂的 '+n+' 段文字。':'目前這堂沒有需要校正的字。')});
+function addFinal(raw,t){const x=fixWords(clean(raw));if(!x)return;
   const l=segs[segs.length-1],gap=now()-lastFinalAt;
   // 停頓不到 2.5 秒、段落還不長 → 接在同一段，用逗號連起來；停頓久了 → 句號結尾，換新段
   if(l&&!l.note&&!l.closed&&gap<2.5&&l.text.length<150){l.text+=(PUNC.test(l.text)?'':(isCJK()?'，':','))+(isCJK()?'':' ')+x}
@@ -332,14 +422,14 @@ function makeRec(){
     for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i],t=res[0].transcript;
       if(phraseStart==null)phraseStart=now();
       if(res.isFinal){addFinal(t,phraseStart);phraseStart=null}else interim+=t}
-    partial=interim;render()};
+    partial=fixWords(interim);render()};
   r.onerror=e=>{lastErr=e.error;
     if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;say('麥克風被拒絕了。請點網址列左邊的圖示，把「麥克風」改成允許，再按「開始錄」。',true)}
     else if(e.error==='audio-capture'){want=false;say('找不到錄音裝置。請確認「立體聲混音」或「CABLE Output」已經啟用並設為預設。',true)}
     else if(e.error==='network'){say('語音辨識需要連網，網路好像斷了，正在重試…',true)}
     else if(e.error==='no-speech'){say('一段時間沒聽到聲音，繼續等待中…（如果課程正在播放，請檢查錄音裝置）')}};
   r.onend=()=>{listening=false;flushPartial();render();
-    if(want){setTimeout(()=>{if(want){try{rec=makeRec();rec.start()}catch(e){}}},lastErr==='network'?1500:250)}
+    if(want){setTimeout(()=>{if(want){try{rec=makeRec();rec.start()}catch(e){}}},lastErr==='network'?1500:0)}
     else{letSleep();closeLast();lastFinalAt=-99;save();render();pauseClock();setBtn();if(!$('#status').classList.contains('warn'))say('已暫停。按「繼續錄」接著錄；下課後按「複製給 Claude 整理」。')}};
   return r}
 
@@ -359,7 +449,7 @@ sheet.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.isContentEdita
 $('#noteForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#noteIn').value.trim();if(!v)return;segs.push({t:now(),text:v,note:true});$('#noteIn').value='';save();render();sheet.scrollTop=sheet.scrollHeight});
 $('#copy').addEventListener('click',()=>{if(segs.length)copy(exportText(),'已複製全文。')});
 $('#ai').addEventListener('click',()=>{if(!segs.length)return;
-  copy('以下是一堂線上課程的語音辨識逐字稿（可能有錯字、斷句不準，請依上下文理解）。標 ★ 的是我標記的重點。請用繁體中文整理成上課筆記：一句話總結、重點摘要（3–6 點）、依時間順序的章節大綱（附時間）、關鍵名詞解釋、★ 標記重點整理、3 題複習題（附答案）。\n\n'+exportText(),'已複製！到 Claude 對話框按 Ctrl+V 貼上送出，就會幫你整理成筆記。')});
+  copy('以下是一堂線上課程的語音辨識逐字稿（可能有錯字、斷句不準，請依上下文理解）。標 ★ 的是我標記的重點。'+(dictTerms().length?'本課專有名詞請以這些寫法為準（逐字稿中的同音錯字請改正）：'+dictTerms().join('、')+'。':'')+'請用繁體中文整理成上課筆記：一句話總結、重點摘要（3–6 點）、依時間順序的章節大綱（附時間）、關鍵名詞解釋、★ 標記重點整理、3 題複習題（附答案）。\n\n'+exportText(),'已複製！到 Claude 對話框按 Ctrl+V 貼上送出，就會幫你整理成筆記。')});
 $('#dl').addEventListener('click',()=>{if(segs.length)download(fname({course:$('#course').value,created}),exportText())});
 $('#newClass').addEventListener('click',()=>{
   if(want){want=false;try{rec&&rec.stop()}catch(e){}}
@@ -382,11 +472,24 @@ if(!SR)say('這個瀏覽器不支援語音辨識。電腦請用 Chrome 或 Edge�
 
 <script>
 // ── 🎬 錄影／錄音：螢幕＋聲音、只錄聲音、可設定錄多久 ──
+// Chrome／Edge：用 WebCodecs 編碼＋mp4-muxer 寫成標準 MP4（有完整索引，可以拖曳時間軸、快轉）
+// 其他瀏覽器（手機等）：退回 MediaRecorder
 {
 const $=s=>document.querySelector(s);
 const md=navigator.mediaDevices;
-const canScreen=!!(md&&md.getDisplayMedia),canRec=typeof MediaRecorder!=='undefined';
-let txStarted=false,mr=null,streams=[],ctx=null,chunks=[],writer=null,opfs=null,q=Promise.resolve(),bytes=0,t0=0,limit=0,tick=null,lock=null,busy=false,why='',ext='webm',baseTitle=document.title;
+const canScreen=!!(md&&md.getDisplayMedia),canMR=typeof MediaRecorder!=='undefined';
+const canWC=typeof VideoEncoder!=='undefined'&&typeof AudioEncoder!=='undefined'&&typeof MediaStreamTrackProcessor!=='undefined';
+const canRec=canMR||canWC;
+// 先在背景載入 MP4 封裝程式庫
+let muxLib=null;
+const muxReady=canWC?new Promise(res=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js';
+  sc.onload=()=>{muxLib=window.Mp4Muxer||null;res(muxLib)};sc.onerror=()=>res(null);document.head.append(sc)}):Promise.resolve(null);
+
+let active=false,engine='',streams=[],ctx=null,bytes=0,t0=0,limit=0,tick=null,lock=null,busy=false,why='',ext='mp4',baseTitle=document.title,txStarted=false;
+// MediaRecorder 用
+let mr=null,chunks=[],writer=null,opfs=null,q=Promise.resolve();
+// WebCodecs 用
+let wc=null;
 const two=n=>String(n).padStart(2,'0');
 const hms=s=>{s=Math.max(0,Math.floor(s));return two(Math.floor(s/3600))+':'+two(Math.floor(s%3600/60))+':'+two(s%60)};
 const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+two(d.getMinutes())};
@@ -394,14 +497,15 @@ const mb=b=>(b/1048576).toFixed(b<1048576*10?1:0)+' MB';
 function msg(t,warn){const m=$('#vMsg');m.textContent=t;m.classList.toggle('warn',!!warn);return m}
 function pick(list){for(const t of list){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ''}
 function minutes(){return $('#vDur').value==='custom'?Math.max(1,Math.min(600,Math.round(+$('#vCustom').value||0))):+$('#vDur').value}
+const vBitrate=()=>({max:8e6,'1080':5e6,'720':2.5e6}[$('#vQual').value]||8e6);
 function hint(){
   const audio=$('#vMode').value==='audio',src=$('#vSrc').value;
   $('#vQualWrap').hidden=audio;$('#vCustomWrap').hidden=$('#vDur').value!=='custom';
-  if(mr)return;
+  if(active)return;
   if(!canRec){msg('這個瀏覽器不支援錄影錄音，請用電腦版 Chrome 或 Edge。',true);return}
   if(audio&&src==='mic')msg('只用麥克風錄音，不需要分享畫面。按「開始錄製」並允許麥克風即可。');
   else msg('按「開始錄製」後會問你要分享哪個畫面：選「整個螢幕」並勾選「同時分享系統音訊」，或選課程所在的分頁並勾選「分享分頁音訊」，才錄得到電腦聲音。選「視窗」錄不到聲音。'+(audio?'（只錄聲音模式：畫面不會被存下來）':''))}
-if(!canScreen){ // 手機等不能錄螢幕的瀏覽器：只留麥克風錄音
+if(!canScreen){
   $('#vMode').querySelector('[value=screen]').remove();$('#vMode').value='audio';
   [...$('#vSrc').options].forEach(o=>{if(o.value!=='mic')o.remove()});$('#vSrc').value='mic'}
 ['#vMode','#vSrc','#vDur'].forEach(id=>$(id).addEventListener('change',hint));hint();
@@ -410,79 +514,152 @@ $('#vAuto').addEventListener('change',()=>{try{localStorage.setItem('lecture-rec
 if(!canScreen&&canRec)msg('這台裝置的瀏覽器不能錄螢幕（手機都不行），可以用麥克風錄聲音。');
 
 function keepAwake(){try{if(!lock&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{lock=l;l.addEventListener('release',()=>{lock=null})}).catch(()=>{})}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mr)keepAwake()});
-window.addEventListener('beforeunload',e=>{if(mr&&mr.state!=='inactive'){e.preventDefault();e.returnValue=''}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&active)keepAwake()});
+window.addEventListener('beforeunload',e=>{if(active){e.preventDefault();e.returnValue=''}});
 
-// 錄到的資料先寫進瀏覽器的暫存檔（不佔記憶體，長時間錄也不怕），停止後再下載
-async function openSink(){
-  writer=null;opfs=null;chunks=[];bytes=0;q=Promise.resolve();
+// 錄到的資料寫進瀏覽器的暫存檔（不佔記憶體），停止後再下載
+async function tempFile(extn){
   try{if(navigator.storage&&navigator.storage.getDirectory){
     const dir=await navigator.storage.getDirectory();
     try{for await(const [n] of dir.entries()){const ts=+(n.match(/^rec-(\d+)/)||[])[1];if(ts&&Date.now()-ts>15*60*1000)try{await dir.removeEntry(n)}catch(e){}}}catch(e){}
-    opfs=await dir.getFileHandle('rec-'+Date.now()+'.'+ext,{create:true});
-    if(opfs.createWritable)writer=await opfs.createWritable();else opfs=null}}catch(e){writer=null;opfs=null}}
+    const h=await dir.getFileHandle('rec-'+Date.now()+'.'+extn,{create:true});
+    if(h.createWritable)return {handle:h,writable:await h.createWritable()}}}catch(e){}
+  return null}
 function stopStreams(){streams.forEach(s=>s.getTracks().forEach(t=>{try{t.stop()}catch(e){}}));streams=[];if(ctx){try{ctx.close()}catch(e){}ctx=null}
   const v=$('#vPreview');v.srcObject=null;v.classList.remove('show')}
 function setUI(on){$('#vStart').classList.toggle('on',on);$('#vStart').textContent=on?'■ 停止並存檔':'● 開始錄製';$('#recPill').hidden=!on;
   ['#vMode','#vSrc','#vDur','#vCustom','#vQual','#vAuto'].forEach(id=>$(id).disabled=on);document.title=on?'● 錄製中 · '+baseTitle:baseTitle}
 
+// ── WebCodecs＋MP4 ──
+async function firstOf(reader){const r=await reader.read();if(r.done)throw new Error('沒有收到畫面或聲音');return r.value}
+async function startWC(vTrack,aTrack){
+  const M=await muxReady;if(!M)throw new Error('MP4 程式庫沒有載入');
+  const vr=vTrack?new MediaStreamTrackProcessor({track:vTrack}).readable.getReader():null;
+  const ar=aTrack?new MediaStreamTrackProcessor({track:aTrack}).readable.getReader():null;
+  const [f0,a0]=await Promise.all([vr?firstOf(vr):null,ar?firstOf(ar):null]);
+  const T0=performance.now();
+  let vcfg=null,acfg=null,acodec='aac';
+  try{
+    if(f0){let W=f0.displayWidth,H=f0.displayHeight;W-=W%2;H-=H%2;
+      for(const c of ['avc1.640033','avc1.4d0033','avc1.42e033','avc1.640028']){
+        const cfg={codec:c,width:W,height:H,bitrate:vBitrate(),framerate:30};
+        try{if((await VideoEncoder.isConfigSupported(cfg)).supported){vcfg=cfg;break}}catch(e){}}
+      if(!vcfg)throw new Error('這台電腦不支援 H.264 編碼')}
+    if(a0){const base={sampleRate:a0.sampleRate,numberOfChannels:a0.numberOfChannels,bitrate:128000};
+      for(const [c,mc] of [['mp4a.40.2','aac'],['opus','opus']]){
+        try{if((await AudioEncoder.isConfigSupported({codec:c,...base})).supported){acfg={codec:c,...base};acodec=mc;break}}catch(e){}}
+      if(!acfg)throw new Error('這台電腦不支援聲音編碼')}
+  }catch(e){f0&&f0.close();a0&&a0.close();throw e}
+  ext=vcfg?'mp4':'m4a';
+  const tf=await tempFile(ext);
+  const target=tf?new M.FileSystemWritableFileStreamTarget(tf.writable):new M.ArrayBufferTarget();
+  const muxer=new M.Muxer(Object.assign({target,fastStart:false,firstTimestampBehavior:'cross-track-offset'},
+    vcfg?{video:{codec:'avc',width:vcfg.width,height:vcfg.height}}:{},acfg?{audio:{codec:acodec,numberOfChannels:acfg.numberOfChannels,sampleRate:acfg.sampleRate}}:{}));
+  const st={muxer,tf,target,vr,ar,running:true,err:null,venc:null,aenc:null,loops:[]};
+  const fail=e=>{if(!st.err){st.err=e;stop('error')}};
+  if(vcfg){st.venc=new VideoEncoder({output:(c,m)=>{bytes+=c.byteLength;muxer.addVideoChunk(c,m)},error:fail});st.venc.configure(vcfg)}
+  if(acfg){st.aenc=new AudioEncoder({output:(c,m)=>{bytes+=c.byteLength;muxer.addAudioChunk(c,m)},error:fail});st.aenc.configure(acfg)}
+  // 畫面：用自己的時間軸（從 0 開始），每 2 秒一個關鍵畫格，方便跳轉
+  if(vr){const W=vcfg.width,H=vcfg.height;let oc=null,g=null,lastKey=-1e12;
+    const enc=f=>{const ts=Math.round((performance.now()-T0)*1000);let fr;
+      if(f.displayWidth!==W||f.displayHeight!==H){if(!oc){oc=new OffscreenCanvas(W,H);g=oc.getContext('2d')}g.drawImage(f,0,0,W,H);fr=new VideoFrame(oc,{timestamp:ts})}
+      else fr=new VideoFrame(f,{timestamp:ts});
+      f.close();
+      if(st.venc.encodeQueueSize>30){fr.close();return}
+      const key=ts-lastKey>=2e6;if(key)lastKey=ts;st.venc.encode(fr,{keyFrame:key});fr.close()};
+    enc(f0);
+    st.loops.push((async()=>{while(st.running){let r;try{r=await vr.read()}catch(e){break}if(r.done)break;if(!st.running){r.value.close();break}enc(r.value)}})())}
+  // 聲音：依取樣數推算時間，讓聲音連續不斷
+  if(ar){let samples=0;const sr=acfg.sampleRate;
+    const enc=d=>{const ts=Math.round(samples/sr*1e6);samples+=d.numberOfFrames;let nd;
+      try{const n=d.numberOfChannels,fr=d.numberOfFrames,buf=new Float32Array(n*fr);
+        for(let c=0;c<n;c++)d.copyTo(buf.subarray(c*fr,(c+1)*fr),{planeIndex:c,format:'f32-planar'});
+        nd=new AudioData({format:'f32-planar',sampleRate:d.sampleRate,numberOfFrames:fr,numberOfChannels:n,timestamp:ts,data:buf})}
+      catch(e){d.close();return}
+      d.close();st.aenc.encode(nd);nd.close()};
+    enc(a0);
+    st.loops.push((async()=>{while(st.running){let r;try{r=await ar.read()}catch(e){break}if(r.done)break;if(!st.running){r.value.close();break}enc(r.value)}})())}
+  wc=st}
+async function stopWC(){
+  const st=wc;wc=null;if(!st)return null;st.running=false;
+  try{st.vr&&st.vr.cancel()}catch(e){}try{st.ar&&st.ar.cancel()}catch(e){}
+  await Promise.allSettled(st.loops);
+  try{st.venc&&await st.venc.flush()}catch(e){}try{st.aenc&&await st.aenc.flush()}catch(e){}
+  try{st.venc&&st.venc.close()}catch(e){}try{st.aenc&&st.aenc.close()}catch(e){}
+  st.muxer.finalize();
+  if(st.tf){await st.tf.writable.close();return await st.tf.handle.getFile()}
+  return new Blob([st.target.buffer],{type:ext==='mp4'?'video/mp4':'audio/mp4'})}
+
+// ── MediaRecorder（備用）──
+async function startMR(vTracks,aTracks){
+  const type=vTracks.length?pick(['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])
+                           :pick(['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm']);
+  ext=type.includes('mp4')?(vTracks.length?'mp4':'m4a'):'webm';
+  mr=new MediaRecorder(new MediaStream([...vTracks,...aTracks]),Object.assign({audioBitsPerSecond:128000},type?{mimeType:type}:{},vTracks.length?{videoBitsPerSecond:vBitrate()}:{}));
+  chunks=[];q=Promise.resolve();const tf=await tempFile(ext);writer=tf&&tf.writable;opfs=tf&&tf.handle;
+  mr.ondataavailable=e=>{if(!e.data||!e.data.size)return;bytes+=e.data.size;const d=e.data;
+    if(writer)q=q.then(()=>writer.write(d)).catch(()=>{chunks.push(d)});else chunks.push(d)};
+  mr.start(1000)}
+function stopMR(){return new Promise(res=>{const type=mr.mimeType||'';mr.onstop=async()=>{await q;let blob=null;
+  try{if(writer){await writer.close();const f=await opfs.getFile();blob=chunks.length?new Blob([f,...chunks],{type}):f}}catch(e){}
+  if(!blob)blob=new Blob(chunks,{type});writer=null;opfs=null;chunks=[];mr=null;res(blob)};try{mr.stop()}catch(e){mr.onstop()}})}
+
 async function start(){
   const mode=$('#vMode').value,src=$('#vSrc').value,mins=minutes();
   const wantDisplay=mode==='screen'||src!=='mic';
   busy=true;$('#vStart').disabled=true;let disp=null,mic=null;
+  const done=()=>{busy=false;$('#vStart').disabled=false};
   try{
     if(wantDisplay)disp=await md.getDisplayMedia({
       video:mode==='screen'?($('#vQual').value==='max'?{frameRate:{ideal:30}}:{height:{ideal:+$('#vQual').value},frameRate:{ideal:30}}):true,
       audio:src!=='mic'?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:false,
       systemAudio:'include',selfBrowserSurface:'exclude'});
     if(src!=='sys')mic=await md.getUserMedia({audio:true});
-  }catch(e){[disp,mic].forEach(s=>s&&s.getTracks().forEach(t=>t.stop()));busy=false;$('#vStart').disabled=false;
+  }catch(e){[disp,mic].forEach(s=>s&&s.getTracks().forEach(t=>t.stop()));done();
     msg(e&&e.name==='NotAllowedError'?'已取消，或沒有允許分享畫面／麥克風。':'無法開始錄製：'+(e&&e.message||e),true);return}
   streams=[disp,mic].filter(Boolean);
   const dA=disp?disp.getAudioTracks():[];
-  if(src!=='mic'&&!dA.length){stopStreams();busy=false;$('#vStart').disabled=false;
+  if(src!=='mic'&&!dA.length){stopStreams();done();
     msg('沒有收到電腦的聲音！分享時要選「整個螢幕」並勾選「同時分享系統音訊」，或選分頁並勾選「分享分頁音訊」。請再按一次「開始錄製」。',true);return}
-  // 把電腦聲音和麥克風混在一起
   const aSrc=[...(dA.length?[new MediaStream(dA)]:[]),...(mic?[mic]:[])];let aTracks=[];
   if(aSrc.length>1){ctx=new AudioContext();const dest=ctx.createMediaStreamDestination();aSrc.forEach(s=>ctx.createMediaStreamSource(s).connect(dest));aTracks=dest.stream.getAudioTracks()}
   else if(aSrc.length)aTracks=aSrc[0].getAudioTracks();
   const vTracks=mode==='screen'&&disp?disp.getVideoTracks():[];
-  const type=vTracks.length?pick(['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])
-                           :pick(['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm']);
-  ext=type.includes('mp4')?(vTracks.length?'mp4':'m4a'):'webm';
-  try{mr=new MediaRecorder(new MediaStream([...vTracks,...aTracks]),Object.assign({audioBitsPerSecond:128000},type?{mimeType:type}:{},vTracks.length?{videoBitsPerSecond:{max:8e6,'1080':5e6,'720':2.5e6}[$('#vQual').value]||8e6}:{}))}
-  catch(e){stopStreams();busy=false;$('#vStart').disabled=false;msg('這個瀏覽器無法錄製：'+e.message,true);return}
-  await openSink();
-  mr.ondataavailable=e=>{if(!e.data||!e.data.size)return;bytes+=e.data.size;const d=e.data;
-    if(writer)q=q.then(()=>writer.write(d)).catch(()=>{chunks.push(d)});else chunks.push(d)};
-  mr.onstop=finish;
+  bytes=0;engine='';
+  if(canWC){msg('準備中…');try{await startWC(vTracks[0]||null,aTracks[0]||null);engine='wc'}catch(e){console.warn('WebCodecs 錄製失敗，改用 MediaRecorder',e);wc=null}}
+  if(!engine&&canMR){try{await startMR(vTracks,aTracks);engine='mr'}catch(e){stopStreams();done();msg('這個瀏覽器無法錄製：'+e.message,true);return}}
+  if(!engine){stopStreams();done();msg('這個瀏覽器無法錄製，請用電腦版 Chrome 或 Edge。',true);return}
   streams.forEach(s=>s.getTracks().forEach(t=>t.addEventListener('ended',()=>stop('ended'))));
   if(vTracks.length){const v=$('#vPreview');v.srcObject=new MediaStream(vTracks);v.classList.add('show');v.play().catch(()=>{})}
-  why='';mr.start(1000);
+  why='';active=true;t0=Date.now();limit=mins*60;keepAwake();setUI(true);done();
   const tx=window.lectureTranscript;txStarted=false;
-  if($('#vAuto').checked&&tx&&!tx.isOn()){tx.start();txStarted=true}t0=Date.now();limit=mins*60;keepAwake();setUI(true);busy=false;$('#vStart').disabled=false;
-  msg('錄製中…'+(limit?'錄滿 '+(mins>=60&&mins%60===0?mins/60+' 小時':mins+' 分鐘')+'會自動停止並存檔。':'按「停止並存檔」結束。')+'也可以按瀏覽器上方的「停止共用」結束。'+(txStarted?'上課逐字稿也已經同時開始（逐字稿聽的是預設錄音裝置，要收電腦聲音請先設好「立體聲混音」或 VB-CABLE）。':''));
+  if($('#vAuto').checked&&tx&&!tx.isOn()){tx.start();txStarted=true}
+  msg('錄製中…'+(limit?'錄滿 '+(mins>=60&&mins%60===0?mins/60+' 小時':mins+' 分鐘')+'會自動停止並存檔。':'按「停止並存檔」結束。')+'也可以按瀏覽器上方的「停止共用」結束。'
+    +(engine==='mr'?'（這個瀏覽器用相容模式錄製，存出來的檔案可能無法拖曳時間軸）':'')
+    +(txStarted?'上課逐字稿也已經同時開始（逐字稿聽的是預設錄音裝置，要收電腦聲音請先設好「立體聲混音」或 VB-CABLE）。':''));
   tick=setInterval(()=>{const el=(Date.now()-t0)/1000;
     $('#vClock').textContent=hms(el);$('#vInfo').textContent=(limit?'剩 '+hms(limit-el)+' · ':'')+mb(bytes);
     if(limit&&el>=limit)stop('time')},500)}
 
-function stop(reason){if(!mr||mr.state==='inactive')return;why=reason||'user';try{mr.stop()}catch(e){finish()}}
-
-async function finish(){
+let stopping=false;
+async function stop(reason){
+  if(!active||stopping)return;stopping=true;why=reason||'user';
   clearInterval(tick);tick=null;try{lock&&lock.release()}catch(e){}lock=null;
   if(txStarted&&window.lectureTranscript){window.lectureTranscript.stop();txStarted=false}
-  const type=(mr&&mr.mimeType)||'';mr=null;stopStreams();setUI(false);msg('正在存檔…');
-  await q;let blob=null;
-  try{if(writer){await writer.close();const f=await opfs.getFile();blob=chunks.length?new Blob([f,...chunks],{type}):f}}catch(e){}
-  if(!blob)blob=new Blob(chunks,{type});writer=null;chunks=[];
+  msg('正在存檔…請稍等，不要關閉頁面。');
+  const err=wc&&wc.err;let blob=null;
+  try{blob=engine==='wc'?await stopWC():await stopMR()}catch(e){msg('存檔失敗：'+e.message,true)}
+  stopStreams();active=false;stopping=false;setUI(false);
+  if(!blob)return;
   const name=(($('#course').value||'').trim()||($('#vMode').value==='audio'?'錄音':'錄影'))+' '+stamp();
   const file=name.replace(/[\\/:*?"<>|#&']/g,' ')+'.'+ext,url=URL.createObjectURL(blob);
   const dl=()=>{const a=document.createElement('a');a.href=url;a.download=file;document.body.append(a);a.click();a.remove()};
   dl();setTimeout(()=>URL.revokeObjectURL(url),30*60*1000);
-  const m=msg((why==='time'?'⏰ 時間到，已自動停止。':why==='ended'?'分享已停止，錄製結束。':'錄製結束。')+'檔案「'+file+'」（'+mb(blob.size)+'）已存到「下載」資料夾。沒看到的話：');
+  const m=msg((why==='time'?'⏰ 時間到，已自動停止。':why==='ended'?'分享已停止，錄製結束。':why==='error'?'錄製途中發生錯誤（'+(err&&err.message||'編碼失敗')+'），已存下到目前為止的內容。':'錄製結束。')
+    +'檔案「'+file+'」（'+mb(blob.size)+'）已存到「下載」資料夾。沒看到的話：',why==='error');
   const b=document.createElement('button');b.type='button';b.textContent='再下載一次';b.style.marginLeft='8px';b.addEventListener('click',dl);m.append(b)}
 
-$('#vStart').addEventListener('click',()=>{if(busy)return;if(mr){stop('user');return}
+$('#vStart').addEventListener('click',()=>{if(busy||stopping)return;if(active){stop('user');return}
   if(!canRec){hint();return}
   if($('#vDur').value==='custom'&&!(+$('#vCustom').value>0)){msg('請輸入要錄幾分鐘。',true);return}
   start()});
