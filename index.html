@@ -127,6 +127,76 @@ button:disabled{opacity:.45;cursor:default}
 </details>
 </section>
 
+<style>
+.recbox{max-width:1280px;margin:0 auto 16px;padding:0 max(4vw,16px)}
+.recbox details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px 18px 14px}
+.recbox summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;gap:10px}
+.recbox summary .pill{font-weight:400;font-size:13px;color:#fff;background:var(--red);border-radius:99px;padding:2px 10px}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px 18px;margin:6px 0 14px}
+.rgrid label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.rgrid select,.rgrid input[type=number]{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink)}
+.rgrid .chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px;min-height:44px}
+.rgrid .chk input{width:20px;height:20px}
+.rbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#vStart{background:var(--red);color:#fff;border:0;font-weight:700;min-height:52px;padding:0 22px;font-size:17px}
+#vStart.on{background:var(--ink);color:var(--paper)}
+.rclock{font-weight:700;font-size:24px;font-variant-numeric:tabular-nums}
+.rinfo{font-size:14px;color:var(--mute)}
+.rmsg{margin:10px 0 0;font-size:15px;padding:10px 14px;border-radius:10px;background:var(--bg)}
+.rmsg.warn{color:var(--red)}
+#vPreview{display:none;width:min(100%,420px);border-radius:10px;margin-top:12px;background:#000}
+#vPreview.show{display:block}
+</style>
+<section class="recbox">
+<details id="recBox">
+<summary>🎬 錄影／錄音（像 Xbox 錄影一樣，可以只錄聲音、設定錄多久）<span class="pill" id="recPill" hidden>錄製中</span></summary>
+<div class="rgrid">
+  <label>要錄什麼
+    <select id="vMode">
+      <option value="screen">畫面＋聲音</option>
+      <option value="audio">只錄聲音</option>
+    </select>
+  </label>
+  <label>聲音來源
+    <select id="vSrc">
+      <option value="sys">電腦播出的聲音</option>
+      <option value="both">電腦聲音＋我的麥克風</option>
+      <option value="mic">只有麥克風</option>
+    </select>
+  </label>
+  <label>錄多久（時間到自動停止並存檔）
+    <select id="vDur">
+      <option value="0">不限時間（自己按停止）</option>
+      <option value="15">15 分鐘</option>
+      <option value="30">30 分鐘</option>
+      <option value="45">45 分鐘</option>
+      <option value="60" selected>1 小時</option>
+      <option value="90">1.5 小時</option>
+      <option value="120">2 小時</option>
+      <option value="180">3 小時</option>
+      <option value="custom">自訂…</option>
+    </select>
+  </label>
+  <label id="vCustomWrap" hidden>自訂分鐘數
+    <input id="vCustom" type="number" min="1" max="600" value="50" inputmode="numeric">
+  </label>
+  <label id="vQualWrap">畫質
+    <select id="vQual">
+      <option value="720">標準 720p（檔案較小）</option>
+      <option value="1080">高畫質 1080p</option>
+    </select>
+  </label>
+</div>
+<div class="rbar">
+  <button id="vStart" type="button">● 開始錄製</button>
+  <span class="rclock" id="vClock">00:00:00</span>
+  <span class="rinfo" id="vInfo"></span>
+</div>
+<p class="rmsg" id="vMsg">按「開始錄製」後，瀏覽器會問你要分享哪個畫面：選<b>「整個螢幕」並勾選「同時分享系統音訊」</b>，或選課程所在的<b>分頁並勾選「分享分頁音訊」</b>，才錄得到聲音。</p>
+<video id="vPreview" muted playsinline></video>
+</details>
+</section>
+
 <main class="wrap">
 <section class="paper" aria-label="逐字稿">
   <div class="sheet" id="sheet"></div>
@@ -303,6 +373,110 @@ window.addEventListener('pagehide',()=>{flushPartial();save()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
 loadAll();$('#clock').textContent=fmt(elapsed);render();setBtn();renderHist();
 if(!SR)say('這個瀏覽器不支援語音辨識。電腦請用 Chrome 或 Edge；Android 用 Chrome；iPhone 用 Safari。',true);
+}
+</script>
+
+<script>
+// ── 🎬 錄影／錄音：螢幕＋聲音、只錄聲音、可設定錄多久 ──
+{
+const $=s=>document.querySelector(s);
+const md=navigator.mediaDevices;
+const canScreen=!!(md&&md.getDisplayMedia),canRec=typeof MediaRecorder!=='undefined';
+let mr=null,streams=[],ctx=null,chunks=[],writer=null,opfs=null,q=Promise.resolve(),bytes=0,t0=0,limit=0,tick=null,lock=null,busy=false,why='',ext='webm',baseTitle=document.title;
+const two=n=>String(n).padStart(2,'0');
+const hms=s=>{s=Math.max(0,Math.floor(s));return two(Math.floor(s/3600))+':'+two(Math.floor(s%3600/60))+':'+two(s%60)};
+const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+two(d.getMinutes())};
+const mb=b=>(b/1048576).toFixed(b<1048576*10?1:0)+' MB';
+function msg(t,warn){const m=$('#vMsg');m.textContent=t;m.classList.toggle('warn',!!warn);return m}
+function pick(list){for(const t of list){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ''}
+function minutes(){return $('#vDur').value==='custom'?Math.max(1,Math.min(600,Math.round(+$('#vCustom').value||0))):+$('#vDur').value}
+function hint(){
+  const audio=$('#vMode').value==='audio',src=$('#vSrc').value;
+  $('#vQualWrap').hidden=audio;$('#vCustomWrap').hidden=$('#vDur').value!=='custom';
+  if(mr)return;
+  if(!canRec){msg('這個瀏覽器不支援錄影錄音，請用電腦版 Chrome 或 Edge。',true);return}
+  if(audio&&src==='mic')msg('只用麥克風錄音，不需要分享畫面。按「開始錄製」並允許麥克風即可。');
+  else msg('按「開始錄製」後會問你要分享哪個畫面：選「整個螢幕」並勾選「同時分享系統音訊」，或選課程所在的分頁並勾選「分享分頁音訊」，才錄得到電腦聲音。選「視窗」錄不到聲音。'+(audio?'（只錄聲音模式：畫面不會被存下來）':''))}
+if(!canScreen){ // 手機等不能錄螢幕的瀏覽器：只留麥克風錄音
+  $('#vMode').querySelector('[value=screen]').remove();$('#vMode').value='audio';
+  [...$('#vSrc').options].forEach(o=>{if(o.value!=='mic')o.remove()});$('#vSrc').value='mic'}
+['#vMode','#vSrc','#vDur'].forEach(id=>$(id).addEventListener('change',hint));hint();
+if(!canScreen&&canRec)msg('這台裝置的瀏覽器不能錄螢幕（手機都不行），可以用麥克風錄聲音。');
+
+function keepAwake(){try{if(!lock&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{lock=l;l.addEventListener('release',()=>{lock=null})}).catch(()=>{})}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mr)keepAwake()});
+window.addEventListener('beforeunload',e=>{if(mr&&mr.state!=='inactive'){e.preventDefault();e.returnValue=''}});
+
+// 錄到的資料先寫進瀏覽器的暫存檔（不佔記憶體，長時間錄也不怕），停止後再下載
+async function openSink(){
+  writer=null;opfs=null;chunks=[];bytes=0;q=Promise.resolve();
+  try{if(navigator.storage&&navigator.storage.getDirectory){
+    const dir=await navigator.storage.getDirectory();
+    try{for await(const [n] of dir.entries()){const ts=+(n.match(/^rec-(\d+)/)||[])[1];if(ts&&Date.now()-ts>15*60*1000)try{await dir.removeEntry(n)}catch(e){}}}catch(e){}
+    opfs=await dir.getFileHandle('rec-'+Date.now()+'.'+ext,{create:true});
+    if(opfs.createWritable)writer=await opfs.createWritable();else opfs=null}}catch(e){writer=null;opfs=null}}
+function stopStreams(){streams.forEach(s=>s.getTracks().forEach(t=>{try{t.stop()}catch(e){}}));streams=[];if(ctx){try{ctx.close()}catch(e){}ctx=null}
+  const v=$('#vPreview');v.srcObject=null;v.classList.remove('show')}
+function setUI(on){$('#vStart').classList.toggle('on',on);$('#vStart').textContent=on?'■ 停止並存檔':'● 開始錄製';$('#recPill').hidden=!on;
+  ['#vMode','#vSrc','#vDur','#vCustom','#vQual'].forEach(id=>$(id).disabled=on);document.title=on?'● 錄製中 · '+baseTitle:baseTitle}
+
+async function start(){
+  const mode=$('#vMode').value,src=$('#vSrc').value,mins=minutes();
+  const wantDisplay=mode==='screen'||src!=='mic';
+  busy=true;$('#vStart').disabled=true;let disp=null,mic=null;
+  try{
+    if(wantDisplay)disp=await md.getDisplayMedia({
+      video:mode==='screen'?{height:{ideal:+$('#vQual').value},frameRate:{ideal:30}}:true,
+      audio:src!=='mic'?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:false,
+      systemAudio:'include',selfBrowserSurface:'exclude'});
+    if(src!=='sys')mic=await md.getUserMedia({audio:true});
+  }catch(e){[disp,mic].forEach(s=>s&&s.getTracks().forEach(t=>t.stop()));busy=false;$('#vStart').disabled=false;
+    msg(e&&e.name==='NotAllowedError'?'已取消，或沒有允許分享畫面／麥克風。':'無法開始錄製：'+(e&&e.message||e),true);return}
+  streams=[disp,mic].filter(Boolean);
+  const dA=disp?disp.getAudioTracks():[];
+  if(src!=='mic'&&!dA.length){stopStreams();busy=false;$('#vStart').disabled=false;
+    msg('沒有收到電腦的聲音！分享時要選「整個螢幕」並勾選「同時分享系統音訊」，或選分頁並勾選「分享分頁音訊」。請再按一次「開始錄製」。',true);return}
+  // 把電腦聲音和麥克風混在一起
+  const aSrc=[...(dA.length?[new MediaStream(dA)]:[]),...(mic?[mic]:[])];let aTracks=[];
+  if(aSrc.length>1){ctx=new AudioContext();const dest=ctx.createMediaStreamDestination();aSrc.forEach(s=>ctx.createMediaStreamSource(s).connect(dest));aTracks=dest.stream.getAudioTracks()}
+  else if(aSrc.length)aTracks=aSrc[0].getAudioTracks();
+  const vTracks=mode==='screen'&&disp?disp.getVideoTracks():[];
+  const type=vTracks.length?pick(['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])
+                           :pick(['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm']);
+  ext=type.includes('mp4')?(vTracks.length?'mp4':'m4a'):'webm';
+  try{mr=new MediaRecorder(new MediaStream([...vTracks,...aTracks]),Object.assign({audioBitsPerSecond:128000},type?{mimeType:type}:{},vTracks.length?{videoBitsPerSecond:$('#vQual').value==='1080'?5e6:2.5e6}:{}))}
+  catch(e){stopStreams();busy=false;$('#vStart').disabled=false;msg('這個瀏覽器無法錄製：'+e.message,true);return}
+  await openSink();
+  mr.ondataavailable=e=>{if(!e.data||!e.data.size)return;bytes+=e.data.size;const d=e.data;
+    if(writer)q=q.then(()=>writer.write(d)).catch(()=>{chunks.push(d)});else chunks.push(d)};
+  mr.onstop=finish;
+  streams.forEach(s=>s.getTracks().forEach(t=>t.addEventListener('ended',()=>stop('ended'))));
+  if(vTracks.length){const v=$('#vPreview');v.srcObject=new MediaStream(vTracks);v.classList.add('show');v.play().catch(()=>{})}
+  why='';mr.start(1000);t0=Date.now();limit=mins*60;keepAwake();setUI(true);busy=false;$('#vStart').disabled=false;
+  msg('錄製中…'+(limit?'錄滿 '+(mins>=60&&mins%60===0?mins/60+' 小時':mins+' 分鐘')+'會自動停止並存檔。':'按「停止並存檔」結束。')+'也可以按瀏覽器上方的「停止共用」結束。');
+  tick=setInterval(()=>{const el=(Date.now()-t0)/1000;
+    $('#vClock').textContent=hms(el);$('#vInfo').textContent=(limit?'剩 '+hms(limit-el)+' · ':'')+mb(bytes);
+    if(limit&&el>=limit)stop('time')},500)}
+
+function stop(reason){if(!mr||mr.state==='inactive')return;why=reason||'user';try{mr.stop()}catch(e){finish()}}
+
+async function finish(){
+  clearInterval(tick);tick=null;try{lock&&lock.release()}catch(e){}lock=null;
+  const type=(mr&&mr.mimeType)||'';mr=null;stopStreams();setUI(false);msg('正在存檔…');
+  await q;let blob=null;
+  try{if(writer){await writer.close();const f=await opfs.getFile();blob=chunks.length?new Blob([f,...chunks],{type}):f}}catch(e){}
+  if(!blob)blob=new Blob(chunks,{type});writer=null;chunks=[];
+  const name=(($('#course').value||'').trim()||($('#vMode').value==='audio'?'錄音':'錄影'))+' '+stamp();
+  const file=name.replace(/[\\/:*?"<>|#&']/g,' ')+'.'+ext,url=URL.createObjectURL(blob);
+  const dl=()=>{const a=document.createElement('a');a.href=url;a.download=file;document.body.append(a);a.click();a.remove()};
+  dl();setTimeout(()=>URL.revokeObjectURL(url),30*60*1000);
+  const m=msg((why==='time'?'⏰ 時間到，已自動停止。':why==='ended'?'分享已停止，錄製結束。':'錄製結束。')+'檔案「'+file+'」（'+mb(blob.size)+'）已存到「下載」資料夾。沒看到的話：');
+  const b=document.createElement('button');b.type='button';b.textContent='再下載一次';b.style.marginLeft='8px';b.addEventListener('click',dl);m.append(b)}
+
+$('#vStart').addEventListener('click',()=>{if(busy)return;if(mr){stop('user');return}
+  if(!canRec){hint();return}
+  if($('#vDur').value==='custom'&&!(+$('#vCustom').value>0)){msg('請輸入要錄幾分鐘。',true);return}
+  start()});
 }
 </script>
 </body>
