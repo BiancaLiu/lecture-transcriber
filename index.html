@@ -92,41 +92,6 @@ button:disabled{opacity:.45;cursor:default}
   <p class="status" id="status">設定好下方「收音設定」後，按「開始錄」並允許麥克風。</p>
 </header>
 
-<section class="setup">
-<details id="setupBox" open>
-<summary>🎧 收音設定（電腦／手機）</summary>
-<div class="phone-only">
-<h3>📱 用手機時</h3>
-<ol>
-<li>手機只能用<strong>麥克風</strong>收音：適合實體課，或課程在電腦／喇叭上播放時，把手機放在旁邊收音。手機沒辦法收「手機自己正在播的聲音」。</li>
-<li>Android 請用 Chrome；iPhone 請用 Safari。錄音時這一頁要保持在最前面，螢幕會自動保持亮著。</li>
-<li>如果收音停了，按下方的「繼續錄」就可以接著錄。</li>
-</ol>
-</div>
-<h3 style="margin-top:14px">💻 用電腦（Windows）收電腦聲音</h3>
-<p class="tip">原理：把「電腦播出的聲音」變成一個麥克風，這個工具就聽得到課程，戴耳機也可以。</p>
-<div class="cols">
-<div>
-<h3>方法一：立體聲混音</h3>
-<ol>
-<li>在工作列的喇叭圖示上按右鍵 →「聲音設定」→ 拉到最下面點「更多音效設定」。</li>
-<li>點「錄製」分頁 → 在空白處按右鍵 → 勾選「顯示已停用的裝置」。</li>
-<li>在「立體聲混音」上按右鍵選「啟用」，再按右鍵選「設定為預設裝置」。</li>
-</ol>
-</div>
-<div>
-<h3>方法二：VB-CABLE（沒有立體聲混音時）</h3>
-<ol>
-<li>從 vb-audio.com/Cable 下載免費的 VB-CABLE，用系統管理員身分執行安裝程式，裝好後重新開機。</li>
-<li>到「聲音設定」，把輸出裝置選成「CABLE Input」。</li>
-<li>到「更多音效設定」→「錄製」，把「CABLE Output」設為預設裝置 → 點「內容」→「接聽」→ 勾選「聆聽此裝置」，播放裝置選你的耳機或喇叭。</li>
-</ol>
-</div>
-</div>
-<p class="tip">也可以不改 Windows 預設：在 Chrome 的「設定 → 隱私權和安全性 → 網站設定 → 麥克風」，直接選「立體聲混音」或「CABLE Output」。⚠ 上完課記得把設定改回原本的麥克風。語音辨識是由瀏覽器（Google／Microsoft）的線上服務處理，所以需要連網。</p>
-</details>
-</section>
-
 <style>
 .recbox{max-width:1280px;margin:0 auto 16px;padding:0 max(4vw,16px)}
 .recbox details{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px 18px 14px}
@@ -150,7 +115,7 @@ button:disabled{opacity:.45;cursor:default}
 </style>
 <section class="recbox">
 <details id="recBox">
-<summary>🎬 錄影／錄音（像 Xbox 錄影一樣，可以只錄聲音、設定錄多久）<span class="pill" id="recPill" hidden>錄製中</span></summary>
+<summary>🎬 螢幕錄影<span class="pill" id="recPill" hidden>錄製中</span></summary>
 <div class="rgrid">
   <label>要錄什麼
     <select id="vMode">
@@ -199,6 +164,42 @@ button:disabled{opacity:.45;cursor:default}
 <video id="vPreview" muted playsinline></video>
 </details>
 </section>
+
+<section class="setup">
+<details id="setupBox">
+<summary>🎧 收音設定（電腦／手機）</summary>
+<div class="phone-only">
+<h3>📱 用手機時</h3>
+<ol>
+<li>手機只能用<strong>麥克風</strong>收音：適合實體課，或課程在電腦／喇叭上播放時，把手機放在旁邊收音。手機沒辦法收「手機自己正在播的聲音」。</li>
+<li>Android 請用 Chrome；iPhone 請用 Safari。錄音時這一頁要保持在最前面，螢幕會自動保持亮著。</li>
+<li>如果收音停了，按下方的「繼續錄」就可以接著錄。</li>
+</ol>
+</div>
+<h3 style="margin-top:14px">💻 用電腦（Windows）收電腦聲音</h3>
+<p class="tip">原理：把「電腦播出的聲音」變成一個麥克風，這個工具就聽得到課程，戴耳機也可以。</p>
+<div class="cols">
+<div>
+<h3>方法一：立體聲混音</h3>
+<ol>
+<li>在工作列的喇叭圖示上按右鍵 →「聲音設定」→ 拉到最下面點「更多音效設定」。</li>
+<li>點「錄製」分頁 → 在空白處按右鍵 → 勾選「顯示已停用的裝置」。</li>
+<li>在「立體聲混音」上按右鍵選「啟用」，再按右鍵選「設定為預設裝置」。</li>
+</ol>
+</div>
+<div>
+<h3>方法二：VB-CABLE（沒有立體聲混音時）</h3>
+<ol>
+<li>從 vb-audio.com/Cable 下載免費的 VB-CABLE，用系統管理員身分執行安裝程式，裝好後重新開機。</li>
+<li>到「聲音設定」，把輸出裝置選成「CABLE Input」。</li>
+<li>到「更多音效設定」→「錄製」，把「CABLE Output」設為預設裝置 → 點「內容」→「接聽」→ 勾選「聆聽此裝置」，播放裝置選你的耳機或喇叭。</li>
+</ol>
+</div>
+</div>
+<p class="tip">也可以不改 Windows 預設：在 Chrome 的「設定 → 隱私權和安全性 → 網站設定 → 麥克風」，直接選「立體聲混音」或「CABLE Output」。⚠ 上完課記得把設定改回原本的麥克風。語音辨識是由瀏覽器（Google／Microsoft）的線上服務處理，所以需要連網。</p>
+</details>
+</section>
+
 
 <style>
 .dictbox{max-width:1280px;margin:0 auto 16px;padding:0 max(4vw,16px)}
