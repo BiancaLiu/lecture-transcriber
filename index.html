@@ -279,7 +279,7 @@ function loadAll(){
   let id=null;try{id=localStorage.getItem(CKEY)}catch(e){}
   const s=hist.find(h=>h.id===id);
   if(s)openSession(s,true);else{curId=newId();created=Date.now()}}
-function openSession(s,quiet){curId=s.id;created=s.created;segs=s.segs||[];elapsed=s.elapsed||0;$('#course').value=s.course||'';if(s.lang)$('#lang').value=s.lang;
+function openSession(s,quiet){curId=s.id;created=s.created;segs=s.segs||[];elapsed=s.elapsed||0;$('#course').value=s.course||'';if(s.lang)$('#lang').value=s.lang;try{if(trOn){trUI();if(srcCode())prepTranslator().then(()=>{trAll();render()}).catch(trFail)}}catch(e){}
   try{localStorage.setItem(CKEY,curId)}catch(e){}if(!quiet)say('已打開「'+(s.course||'未命名')+'」，可以接著錄或修改。')}
 const two=n=>String(n).padStart(2,'0');
 const dstr=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+':'+two(d.getMinutes())};
@@ -373,7 +373,7 @@ async function prepTranslator(){
   if(!('Translator' in self))throw new Error('nosupport');
   if(translator&&trSrc===src)return;
   const opts={sourceLanguage:src,targetLanguage:'zh-Hant'};
-  const av=await Translator.availability(opts);
+  const av=await Promise.race([Translator.availability(opts),new Promise((_,rej)=>setTimeout(()=>rej(new Error('瀏覽器的翻譯功能沒有回應')),15000))]);
   if(av==='unavailable')throw new Error('pair');
   if(translator){try{translator.destroy()}catch(e){}translator=null}
   translator=await Translator.create({...opts,monitor(m){m.addEventListener('downloadprogress',e=>say('正在下載翻譯模型…'+Math.round((e.loaded||0)*100)+'%（只有第一次需要）'))}});
