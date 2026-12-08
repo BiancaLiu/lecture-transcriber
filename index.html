@@ -44,6 +44,10 @@ button:disabled{opacity:.45;cursor:default}
 .seg .st{min-height:32px;height:32px;width:36px;padding:0;border:0;background:none;color:var(--mute);font-size:18px;line-height:32px}
 .seg.star .st{color:#e0a400}
 .live p{color:var(--mute)}
+.trchk{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font-size:15px;cursor:pointer}
+.trchk[hidden]{display:none}.trchk input{width:18px;height:18px}
+.seg .tr{padding-left:14px;color:var(--blue);font-size:15px}
+.seg .tr.old{opacity:.55}
 .empty{padding-left:90px;color:var(--mute);margin:0}
 .addnote{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
 .addnote input{flex:1;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
@@ -85,7 +89,14 @@ button:disabled{opacity:.45;cursor:default}
       <option value="cmn-Hans-CN">中文（簡體）</option>
       <option value="en-US">English</option>
       <option value="ja-JP">日本語</option>
+      <option value="ko-KR">한국어</option>
+      <option value="th-TH">ภาษาไทย</option>
+      <option value="vi-VN">Tiếng Việt</option>
+      <option value="fr-FR">Français</option>
+      <option value="de-DE">Deutsch</option>
+      <option value="es-ES">Español</option>
     </select>
+    <label id="trWrap" class="trchk" hidden title="在每句下面顯示繁體中文"><input type="checkbox" id="trOn"> 翻成繁體中文</label>
     <span id="clock">00:00</span>
     <button id="go" type="button"><span class="dot"></span><span id="goTxt">開始錄</span></button>
   </div>
@@ -312,9 +323,13 @@ function row(s,i){
   const t=document.createElement('time');t.textContent=fmt(s.t);
   const p=document.createElement('p');p.textContent=s.text;if(i>=0&&!s.note){p.contentEditable='plaintext-only';p.spellcheck=false;p.dataset.i=i;p.title='可以直接點進來修改文字'}
   const b=document.createElement('button');b.type='button';b.className='st';b.textContent=s.star?'★':'☆';b.dataset.i=i;
-  b.setAttribute('aria-label',s.star?'取消重點':'標為重點');d.append(t,p,b);return d}
+  b.setAttribute('aria-label',s.star?'取消重點':'標為重點');
+  const box=document.createElement('div');box.append(p);
+  if(trOn&&s.tr&&!s.note){const tr=document.createElement('div');tr.className='tr'+(s.trOf!==s.text?' old':'');tr.textContent='↳ '+s.tr;box.append(tr)}
+  d.append(t,box,b);return d}
 function render(){
   const ae=document.activeElement;if(ae&&ae.isContentEditable&&sheet.contains(ae))return; // 正在修改文字時先不重畫
+  trUI();
   const atEnd=sheet.scrollHeight-sheet.scrollTop-sheet.clientHeight<80;sheet.textContent='';
   if(!segs.length&&!partial){const e=document.createElement('p');e.className='empty';e.textContent='還沒有內容。上課時按「開始錄」，老師說的話會一句句出現在這裡。';sheet.append(e)}
   segs.forEach((s,i)=>sheet.append(row(s,i)));
@@ -325,7 +340,7 @@ function render(){
 function setBtn(){$('#go').classList.toggle('on',want);$('#goTxt').textContent=want?'暫停':(segs.length?'繼續錄':'開始錄')}
 function exportText(s){
   const c=(s?s.course:$('#course').value).trim(),list=s?s.segs:segs;
-  return (c?'課程：'+c+'\n':'')+'日期：'+dstr(s?s.created:created)+'\n\n'+list.map(s=>'['+fmt(s.t)+'] '+(s.star?'★ ':'')+(s.note?'（筆記）':'')+s.text).join('\n')+'\n'}
+  return (c?'課程：'+c+'\n':'')+'日期：'+dstr(s?s.created:created)+'\n\n'+list.map(s=>'['+fmt(s.t)+'] '+(s.star?'★ ':'')+(s.note?'（筆記）':'')+s.text+(trOn&&s.tr&&!s.note?'\n　　（繁中）'+s.tr:'')).join('\n')+'\n'}
 function copy(text,msg){
   const ok=()=>say(msg),fb=()=>{const ta=document.createElement('textarea');ta.value=text;document.body.append(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){say('複製失敗，請改用「下載 .txt」。',true)}ta.remove()};
   if(navigator.clipboard)navigator.clipboard.writeText(text).then(ok,fb);else fb()}
@@ -341,6 +356,46 @@ function clean(x){x=x.replace(/\s+/g,' ').trim();
   if(isCJK())x=x.replace(/([⺀-鿿＀-￯])\s+(?=[⺀-鿿＀-￯])/g,'$1').replace(/\s*([，。！？、；：])\s*/g,'$1');
   return x}
 function closeLast(){const l=segs[segs.length-1];if(l&&!l.note&&!PUNC.test(l.text))l.text+=isCJK()?'。':'.'}
+// ── 翻成繁體中文（非中文課可勾選；原本功能不變）──
+// 簡體中文：用 OpenCC 轉成台灣繁體；其他語言：用 Chrome／Edge 內建翻譯（Translator API，在電腦上執行）
+const TRKEY='lecture-tr-on-v1';
+const SRC={'cmn-Hans-CN':'zh','en-US':'en','ja-JP':'ja','ko-KR':'ko','th-TH':'th','vi-VN':'vi','fr-FR':'fr','de-DE':'de','es-ES':'es'};
+const srcCode=()=>SRC[$('#lang').value]||null;
+let trOn=false,translator=null,trSrc='',occ=null,trQ=Promise.resolve();const trTimers=new Map();
+function trUI(){$('#trWrap').hidden=!srcCode();$('#trWrap').title=srcCode()==='zh'?'把簡體字轉成台灣繁體':'在每句下面顯示繁體中文翻譯'}
+function loadOpenCC(){if(occ)return Promise.resolve(occ);
+  return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/umd/cn2t.js';
+    sc.onload=()=>{try{occ=OpenCC.Converter({from:'cn',to:'twp'})}catch(e){try{occ=OpenCC.Converter({from:'cn',to:'tw'})}catch(e2){}}occ?res(occ):rej(new Error('簡轉繁程式庫無法使用'))};
+    sc.onerror=()=>rej(new Error('簡轉繁程式庫載入失敗，請確認網路'));document.head.append(sc)})}
+async function prepTranslator(){
+  const src=srcCode();if(!src)return;
+  if(src==='zh'){await loadOpenCC();return}
+  if(!('Translator' in self))throw new Error('nosupport');
+  if(translator&&trSrc===src)return;
+  const opts={sourceLanguage:src,targetLanguage:'zh-Hant'};
+  const av=await Translator.availability(opts);
+  if(av==='unavailable')throw new Error('pair');
+  if(translator){try{translator.destroy()}catch(e){}translator=null}
+  translator=await Translator.create({...opts,monitor(m){m.addEventListener('downloadprogress',e=>say('正在下載翻譯模型…'+Math.round((e.loaded||0)*100)+'%（只有第一次需要）'))}});
+  trSrc=src}
+function trFail(e){trOn=false;$('#trOn').checked=false;try{localStorage.setItem(TRKEY,'0')}catch(x){}render();
+  const m=e&&e.message;
+  say(m==='nosupport'?'這個瀏覽器沒有內建翻譯（要用電腦版 Chrome 138 以上或 Edge 148 以上，手機不支援）。可以下課後按「複製給 Claude 整理」，Claude 會用繁體中文整理。'
+     :m==='pair'?'這個語言目前沒辦法用瀏覽器內建翻譯翻成繁體中文。可以下課後按「複製給 Claude 整理」，Claude 會用繁體中文整理。'
+     :'翻譯沒有準備好：'+(m||e)+'。請再勾一次「翻成繁體中文」。',true)}
+async function trText(x){const src=srcCode();if(!src)return '';
+  if(src==='zh')return (await loadOpenCC())(x);
+  if(!translator||trSrc!==src)return '';return await translator.translate(x)}
+function queueTr(s){if(!trOn||!s||s.note||!srcCode())return;
+  clearTimeout(trTimers.get(s));
+  trTimers.set(s,setTimeout(()=>{trTimers.delete(s);trQ=trQ.then(async()=>{const from=s.text;
+    try{const r=await trText(from);if(r&&s.text===from){s.tr=r;s.trOf=from;save();render()}}catch(e){}})},700))}
+function trAll(){segs.forEach(s=>{if(!s.note&&s.trOf!==s.text)queueTr(s)})}
+$('#trOn').addEventListener('change',async()=>{trOn=$('#trOn').checked;try{localStorage.setItem(TRKEY,trOn?'1':'0')}catch(e){}
+  if(!trOn){render();say('已關閉翻成繁體中文（原文不受影響）。');return}
+  say(srcCode()==='zh'?'正在準備簡轉繁…':'正在準備翻譯…');
+  try{await prepTranslator();render();trAll();say(srcCode()==='zh'?'已開啟：每句下面會顯示台灣繁體字。':'已開啟：每句下面會顯示繁體中文翻譯（在你的電腦上翻譯，不會上傳）。')}catch(e){trFail(e)}});
+
 // ── 專有名詞校正 ──
 const DKEY='lecture-dict-v1',DONKEY='lecture-dict-on-v1';
 const ZIWEI=`子微,紫薇,紫維=紫微
@@ -413,7 +468,7 @@ function addFinal(raw,t){const x=fixWords(clean(raw));if(!x)return;
   // 停頓不到 2.5 秒、段落還不長 → 接在同一段，用逗號連起來；停頓久了 → 句號結尾，換新段
   if(l&&!l.note&&!l.closed&&gap<2.5&&l.text.length<150){l.text+=(PUNC.test(l.text)?'':(isCJK()?'，':','))+(isCJK()?'':' ')+x}
   else{closeLast();segs.push({t,text:x})}
-  lastFinalAt=now();save()}
+  lastFinalAt=now();queueTr(segs[segs.length-1]);save()}
 function flushPartial(){if(partial.trim())addFinal(partial,phraseStart??now());partial='';phraseStart=null}
 
 function makeRec(){
@@ -440,17 +495,17 @@ $('#go').addEventListener('click',()=>{
   want=true;setBtn();say('正在啟動收音…如果跳出「允許使用麥克風」，請按允許。');
   try{rec=makeRec();rec.start()}catch(e){want=false;setBtn();say('無法開始收音：'+e.message,true)}
 });
-$('#lang').addEventListener('change',()=>{save();if(want){try{rec.stop()}catch(e){}}});
+$('#lang').addEventListener('change',()=>{save();if(want){try{rec.stop()}catch(e){}}trUI();if(trOn)prepTranslator().then(()=>{trAll();render()}).catch(trFail)});
 setInterval(()=>{if(startAt)$('#clock').textContent=fmt(now())},500);
 $('#clock').textContent=fmt(elapsed);
 sheet.addEventListener('click',e=>{const b=e.target.closest('.st');if(!b||b.dataset.i<0)return;const s=segs[+b.dataset.i];s.star=!s.star;save();render()});
 $('#course').addEventListener('input',save);
-sheet.addEventListener('focusout',e=>{const p=e.target;if(!p.isContentEditable)return;const s=segs[+p.dataset.i];if(s){const v=p.textContent.trim();if(v)s.text=v;else segs.splice(+p.dataset.i,1);save()}setTimeout(render,0)});
+sheet.addEventListener('focusout',e=>{const p=e.target;if(!p.isContentEditable)return;const s=segs[+p.dataset.i];if(s){const v=p.textContent.trim();if(v){s.text=v;queueTr(s)}else segs.splice(+p.dataset.i,1);save()}setTimeout(render,0)});
 sheet.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.isContentEditable){e.preventDefault();e.target.blur()}});
 $('#noteForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#noteIn').value.trim();if(!v)return;segs.push({t:now(),text:v,note:true});$('#noteIn').value='';save();render();sheet.scrollTop=sheet.scrollHeight});
 $('#copy').addEventListener('click',()=>{if(segs.length)copy(exportText(),'已複製全文。')});
 $('#ai').addEventListener('click',()=>{if(!segs.length)return;
-  copy('以下是一堂線上課程的語音辨識逐字稿（可能有錯字、斷句不準，請依上下文理解）。標 ★ 的是我標記的重點。'+(dictTerms().length?'本課專有名詞請以這些寫法為準（逐字稿中的同音錯字請改正）：'+dictTerms().join('、')+'。':'')+'請用繁體中文整理成上課筆記：一句話總結、重點摘要（3–6 點）、依時間順序的章節大綱（附時間）、關鍵名詞解釋、★ 標記重點整理、3 題複習題（附答案）。\n\n'+exportText(),'已複製！到 Claude 對話框按 Ctrl+V 貼上送出，就會幫你整理成筆記。')});
+  copy('以下是一堂線上課程的語音辨識逐字稿（可能有錯字、斷句不準，請依上下文理解）。標 ★ 的是我標記的重點。'+(dictTerms().length?'本課專有名詞請以這些寫法為準（逐字稿中的同音錯字請改正）：'+dictTerms().join('、')+'。':'')+''+($('#lang').value!=='zh-TW'?'這堂課原本的語言是「'+$('#lang').selectedOptions[0].textContent+'」，請先理解原文，筆記全部用繁體中文寫，專有名詞可附上原文。':'')+'請用繁體中文整理成上課筆記：一句話總結、重點摘要（3–6 點）、依時間順序的章節大綱（附時間）、關鍵名詞解釋、★ 標記重點整理、3 題複習題（附答案）。\n\n'+exportText(),'已複製！到 Claude 對話框按 Ctrl+V 貼上送出，就會幫你整理成筆記。')});
 $('#dl').addEventListener('click',()=>{if(segs.length)download(fname({course:$('#course').value,created}),exportText())});
 $('#newClass').addEventListener('click',()=>{
   if(want){want=false;try{rec&&rec.stop()}catch(e){}}
@@ -466,6 +521,7 @@ setInterval(()=>{if(want&&segs.length)save()},15000); // 錄音中每 15 秒再�
 window.addEventListener('pagehide',()=>{flushPartial();save()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
 loadAll();$('#clock').textContent=fmt(elapsed);render();setBtn();renderHist();
+trUI();try{if(localStorage.getItem(TRKEY)==='1'&&srcCode()){trOn=true;$('#trOn').checked=true;prepTranslator().then(()=>{render();trAll()}).catch(()=>{trOn=false;$('#trOn').checked=false;render();say('上次有開「翻成繁體中文」，請再勾一次讓它重新準備。')})}}catch(e){}
 window.lectureTranscript={isOn:()=>want,start:()=>{if(!want)$('#go').click()},stop:()=>{if(want)$('#go').click()}};
 if(!SR)say('這個瀏覽器不支援語音辨識。電腦請用 Chrome 或 Edge；Android 用 Chrome；iPhone 用 Safari。',true);
 }
