@@ -147,18 +147,18 @@ button:disabled{opacity:.45;cursor:default}
       <option value="15">15 分鐘</option>
       <option value="30">30 分鐘</option>
       <option value="45">45 分鐘</option>
-      <option value="60" selected>1 小時</option>
+      <option value="60">1 小時</option>
       <option value="90">1.5 小時</option>
       <option value="120">2 小時</option>
       <option value="180">3 小時</option>
-      <option value="custom">自訂…</option>
+      <option value="custom" selected>自己輸入分鐘數</option>
     </select>
   </label>
-  <label id="vCustomWrap" hidden>自訂分鐘數
-    <input id="vCustom" type="number" min="1" max="600" value="50" inputmode="numeric">
+  <label id="vCustomWrap">錄幾分鐘
+    <input id="vCustom" type="number" min="1" max="600" placeholder="例如 50" inputmode="numeric">
   </label>
   <label>存檔檔名（選填）
-    <input id="vName" type="text" maxlength="120" placeholder="例如：紫微第11講" autocomplete="off">
+    <input id="vName" type="text" maxlength="120" placeholder="檔名" autocomplete="off">
   </label>
   <label class="chk"><input type="checkbox" id="vAuto" checked> 錄製時自動開始上課逐字稿</label>
   <label id="vQualWrap">畫質
