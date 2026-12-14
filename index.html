@@ -111,7 +111,7 @@ button:disabled{opacity:.45;cursor:default}
 .rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px 18px;margin:6px 0 14px}
 .rgrid label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
 .rgrid label[hidden]{display:none}
-.rgrid select,.rgrid input[type=number]{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink)}
+.rgrid select,.rgrid input[type=number],.rgrid input[type=text]{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink)}
 .rgrid .chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px;min-height:44px}
 .rgrid .chk input{width:20px;height:20px}
 .rbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
@@ -156,6 +156,9 @@ button:disabled{opacity:.45;cursor:default}
   </label>
   <label id="vCustomWrap" hidden>自訂分鐘數
     <input id="vCustom" type="number" min="1" max="600" value="50" inputmode="numeric">
+  </label>
+  <label>存檔檔名（選填）
+    <input id="vName" type="text" maxlength="120" placeholder="例如：紫微第11講" autocomplete="off">
   </label>
   <label class="chk"><input type="checkbox" id="vAuto" checked> 錄製時自動開始上課逐字稿</label>
   <label id="vQualWrap">畫質
@@ -585,7 +588,7 @@ async function tempFile(extn){
 function stopStreams(){streams.forEach(s=>s.getTracks().forEach(t=>{try{t.stop()}catch(e){}}));streams=[];if(ctx){try{ctx.close()}catch(e){}ctx=null}
   const v=$('#vPreview');v.srcObject=null;v.classList.remove('show')}
 function setUI(on){$('#vStart').classList.toggle('on',on);$('#vStart').textContent=on?'■ 停止並存檔':'● 開始錄製';$('#recPill').hidden=!on;
-  ['#vMode','#vSrc','#vDur','#vCustom','#vQual','#vAuto'].forEach(id=>$(id).disabled=on);document.title=on?'● 錄製中 · '+baseTitle:baseTitle}
+  ['#vMode','#vSrc','#vDur','#vCustom','#vQual','#vAuto','#vName'].forEach(id=>$(id).disabled=on);document.title=on?'● 錄製中 · '+baseTitle:baseTitle}
 
 // ── WebCodecs＋MP4 ──
 async function firstOf(reader){const r=await reader.read();if(r.done)throw new Error('沒有收到畫面或聲音');return r.value}
@@ -708,8 +711,9 @@ async function stop(reason){
   try{blob=engine==='wc'?await stopWC():await stopMR()}catch(e){msg('存檔失敗：'+e.message,true)}
   stopStreams();active=false;stopping=false;setUI(false);
   if(!blob)return;
-  const name=(($('#course').value||'').trim()||($('#vMode').value==='audio'?'錄音':'錄影'))+' '+stamp();
-  const file=name.replace(/[\\/:*?"<>|#&']/g,' ')+'.'+ext,url=URL.createObjectURL(blob);
+  const own=($('#vName').value||'').trim().replace(/\.(mp4|m4a|webm)$/i,'').replace(/[\\/:*?"<>|#&']/g,' ').trim();
+  const name=own||((($('#course').value||'').trim()||($('#vMode').value==='audio'?'錄音':'錄影'))+' '+stamp());
+  const file=name.replace(/[\\/:*?"<>|#&']/g,' ').replace(/\s+/g,' ').trim()+'.'+ext,url=URL.createObjectURL(blob);
   const dl=()=>{const a=document.createElement('a');a.href=url;a.download=file;document.body.append(a);a.click();a.remove()};
   dl();setTimeout(()=>URL.revokeObjectURL(url),30*60*1000);
   const m=msg((why==='time'?'⏰ 時間到，已自動停止。':why==='ended'?'分享已停止，錄製結束。':why==='error'?'錄製途中發生錯誤（'+(err&&err.message||'編碼失敗')+'），已存下到目前為止的內容。':'錄製結束。')
